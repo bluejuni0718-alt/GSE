@@ -2,4 +2,5 @@
   Renderer.cpp
   SimpleGame.cpp
   코드를 생성하고 있습니다...
-  SimpleGame.vcxproj -> C:\Users\박준기\OneDrive\바탕 화면\겜소공\BaseProject_SE\x64\Debug\SimpleGame.exe
+  LINK : C:\Users\박준기\OneDrive\바탕 화면\겜소공\BaseProject\x64\Debug\SimpleGame.exe을(를) 찾을 수 없거나 마지막 증분 링크에 의해 빌드되지 않았습니다. 전체 링크를 수행하고 있습니다.
+  SimpleGame.vcxproj -> C:\Users\박준기\OneDrive\바탕 화면\겜소공\BaseProject\x64\Debug\SimpleGame.exe
