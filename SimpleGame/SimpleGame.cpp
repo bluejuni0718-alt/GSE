@@ -1,4 +1,4 @@
-/*
+﻿/*
 Copyright 2022 Lee Taek Hee (Tech University of Korea)
 
 This program is free software: you can redistribute it and/or modify
@@ -7,83 +7,67 @@ it under the terms of the What The Hell License. Do it plz.
 This program is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY.
 */
-
 #include "stdafx.h"
-#include <iostream>
-#include "Dependencies\glew.h"
-#include "Dependencies\freeglut.h"
-
 #include "Renderer.h"
+#include "Tutorial.h"
+#include "Dependencies/freeglut.h"
+#include <iostream>
+#include <chrono>
+#include <algorithm>
 
-Renderer *g_Renderer = NULL;
-
-void RenderScene(void)
-{
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-	glClearColor(0.0f, 0.3f, 0.3f, 1.0f);
-
-	// Renderer Test
-	g_Renderer->DrawSolidRect(0, 0, 0, 4, 1, 0, 1, 1);
-
-	glutSwapBuffers();
+namespace {
+Renderer* renderer=nullptr;
+Tutorial* game=nullptr;
+std::chrono::steady_clock::time_point lastTick;
+void Close() {
+    // Free GL objects while FreeGLUT still has a current context.
+    delete game; game=nullptr; delete renderer; renderer=nullptr;
 }
-
-void Idle(void)
-{
-	RenderScene();
+void Render() { if(game) { game->Draw(); glutSwapBuffers(); } }
+void Resize(int w,int h) {
+    if(w<960 || h<640) { glutReshapeWindow(std::max(w,960),std::max(h,640)); return; }
+    if(renderer) renderer->Resize(w,h);
 }
-
-void MouseInput(int button, int state, int x, int y)
-{
-	RenderScene();
+void KeyDown(unsigned char key,int,int) { if(game) game->Key(key,true); }
+void KeyUp(unsigned char key,int,int) { if(game) game->Key(key,false); }
+void Mouse(int button,int state,int x,int y) {
+    if(game) game->Mouse(x,y,button==GLUT_LEFT_BUTTON && state==GLUT_DOWN);
 }
-
-void KeyInput(unsigned char key, int x, int y)
-{
-	RenderScene();
+void Motion(int x,int y) { if(game) game->Mouse(x,y); }
+void Entry(int state) { if(game && state==GLUT_LEFT) game->ClearInput(); }
+void Tick(int) {
+    if(!game) return;
+    auto now=std::chrono::steady_clock::now();
+    float dt=std::chrono::duration<float>(now-lastTick).count(); lastTick=now;
+    // Limit debugger/resume jumps; the simulation uses seconds, not frame counts.
+    game->Update(std::min(dt,.05f));
+    glutPostRedisplay(); glutTimerFunc(16,Tick,0);
 }
-
-void SpecialKeyInput(int key, int x, int y)
-{
-	RenderScene();
 }
-
-int main(int argc, char **argv)
-{
-	// Initialize GL things
-	glutInit(&argc, argv);
-	glutInitDisplayMode(GLUT_DEPTH | GLUT_DOUBLE | GLUT_RGBA);
-	glutInitWindowPosition(0, 0);
-	glutInitWindowSize(500, 500);
-	glutCreateWindow("Game Software Engineering KPU");
-
-	glewInit();
-	if (glewIsSupported("GL_VERSION_3_0"))
-	{
-		std::cout << " GLEW Version is 3.0\n ";
-	}
-	else
-	{
-		std::cout << "GLEW 3.0 not supported\n ";
-	}
-
-	// Initialize Renderer
-	g_Renderer = new Renderer(500, 500);
-	if (!g_Renderer->IsInitialized())
-	{
-		std::cout << "Renderer could not be initialized.. \n";
-	}
-
-	glutDisplayFunc(RenderScene);
-	glutIdleFunc(Idle);
-	glutKeyboardFunc(KeyInput);
-	glutMouseFunc(MouseInput);
-	glutSpecialFunc(SpecialKeyInput);
-
-	glutMainLoop();
-
-	delete g_Renderer;
-
+int main(int argc,char** argv) {
+    glutInit(&argc,argv);
+    glutInitContextVersion(3,3);
+    // Preserve the existing context profile; the Korean UI uses font textures.
+    glutInitContextProfile(GLUT_COMPATIBILITY_PROFILE);
+    glutInitDisplayMode(GLUT_DOUBLE|GLUT_RGBA);
+    glutInitWindowSize(1280,800);
+    glutCreateWindow("Sangeuneul");
+    SetWindowTextW(GetActiveWindow(),L"산그늘 · 솔내골 튜토리얼");
+    glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE,GLUT_ACTION_GLUTMAINLOOP_RETURNS);
+    glewExperimental=GL_TRUE;
+    GLenum result=glewInit();
+    if(result!=GLEW_OK || !GLEW_VERSION_3_3) {
+        MessageBoxW(NULL,L"OpenGL 3.3 호환 그래픽 환경이 필요합니다.",L"산그늘 - 초기화 오류",MB_ICONERROR); return 1;
+    }
+    renderer=new Renderer(1280,800);
+    if(!renderer->IsInitialized()) { MessageBoxW(NULL,L"렌더러를 초기화하지 못했습니다.",L"산그늘 - 초기화 오류",MB_ICONERROR); Close(); return 1; }
+    game=new Tutorial(*renderer);
+    glutIgnoreKeyRepeat(1);
+    glutDisplayFunc(Render); glutReshapeFunc(Resize);
+    glutKeyboardFunc(KeyDown); glutKeyboardUpFunc(KeyUp);
+    glutMouseFunc(Mouse); glutPassiveMotionFunc(Motion); glutMotionFunc(Motion);
+    glutEntryFunc(Entry); glutCloseFunc(Close);
+    lastTick=std::chrono::steady_clock::now(); glutTimerFunc(16,Tick,0);
+    glutMainLoop();
     return 0;
 }
-
