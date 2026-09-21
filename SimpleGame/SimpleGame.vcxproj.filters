@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <Filter Include="소스 파일">
@@ -28,6 +28,9 @@
       <Filter>헤더 파일</Filter>
     </ClInclude>
     <ClInclude Include="Tutorial.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="Scene.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="LevelOne.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="AssetCache.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Renderer.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
@@ -40,6 +43,8 @@
       <Filter>소스 파일</Filter>
     </ClCompile>
     <ClCompile Include="Tutorial.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="LevelOne.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="AssetCache.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Renderer.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>

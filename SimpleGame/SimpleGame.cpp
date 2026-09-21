@@ -10,6 +10,7 @@ but WITHOUT ANY WARRANTY.
 #include "stdafx.h"
 #include "Renderer.h"
 #include "Tutorial.h"
+#include "LevelOne.h"
 #include "Dependencies/freeglut.h"
 
 #include <iostream>
@@ -19,7 +20,7 @@ but WITHOUT ANY WARRANTY.
 namespace
 {
     Renderer* renderer = nullptr;
-    Tutorial* game = nullptr;
+    Scene* game = nullptr;
     std::chrono::steady_clock::time_point lastTick;
 
     void Close()
@@ -100,6 +101,12 @@ namespace
 
 int main(int argc, char** argv)
 {
+    bool tutorialMode = false;
+
+    for (int i = 1; i < argc; ++i)
+        if (std::string(argv[i]) == "--tutorial")
+            tutorialMode = true;
+
     glutInit(&argc, argv);
     glutInitContextVersion(3, 3);
 
@@ -108,7 +115,8 @@ int main(int argc, char** argv)
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA);
     glutInitWindowSize(1280, 800);
     glutCreateWindow("Sangeuneul");
-    SetWindowTextW(GetActiveWindow(), L"산그늘 · 솔내골 튜토리얼");
+    SetWindowTextW(GetActiveWindow(),
+                   tutorialMode ? L"산그늘 · 솔내골 튜토리얼" : L"산그늘 · 제1지역 안개 사냥터");
     glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
     glewExperimental = GL_TRUE;
     GLenum result = glewInit();
@@ -129,7 +137,10 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    game = new Tutorial(*renderer);
+    if (tutorialMode)
+        game = new Tutorial(*renderer);
+    else
+        game = new LevelOne(*renderer);
     glutIgnoreKeyRepeat(1);
     glutDisplayFunc(Render);
     glutReshapeFunc(Resize);

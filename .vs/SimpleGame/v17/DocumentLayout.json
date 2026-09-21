@@ -1,7 +1,12 @@
 {
   "Version": 1,
   "WorkspaceRootPath": "C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\",
-  "Documents": [],
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{25179D6C-FA85-4619-8EDB-AC241382F6CA}|SimpleGame\\SimpleGame.vcxproj|C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\SimpleGame\\LevelOne.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
+      "RelativeMoniker": "D:0:0:{25179D6C-FA85-4619-8EDB-AC241382F6CA}|SimpleGame\\SimpleGame.vcxproj|solutionrelative:SimpleGame\\LevelOne.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
+    }
+  ],
   "DocumentGroupContainers": [
     {
       "Orientation": 0,
@@ -9,11 +14,24 @@
       "DocumentGroups": [
         {
           "DockedWidth": 200,
-          "SelectedChildIndex": -1,
+          "SelectedChildIndex": 1,
           "Children": [
             {
               "$type": "Bookmark",
               "Name": "ST:0:0:{40ea2e6b-2121-4bb8-a43e-c83c04b51041}"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "LevelOne.cpp",
+              "DocumentMoniker": "C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\SimpleGame\\LevelOne.cpp",
+              "RelativeDocumentMoniker": "SimpleGame\\LevelOne.cpp",
+              "ToolTip": "C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\SimpleGame\\LevelOne.cpp",
+              "RelativeToolTip": "SimpleGame\\LevelOne.cpp",
+              "ViewState": "AgIAAPMAAAAAAAAAAAAAAPUAAAAbAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000677|",
+              "WhenOpened": "2026-09-21T04:20:00.039Z",
+              "EditorCaption": ""
             }
           ]
         }

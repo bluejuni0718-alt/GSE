@@ -62,11 +62,11 @@ public:
 
     bool IsInitialized() const
     {
-        return program && vao && vbo && white && materials && people;
+        return program && vao && vbo && white && materials && people && scenery;
     }
 
     void Resize(int width, int height);
-    void Begin(Color background);
+    void Begin(Color background, float time = 0);
     void Flush();
 
     void Triangle(Point a, Point b, Point c, Color color);
@@ -83,6 +83,22 @@ public:
                       float repeatX = 1,
                       float repeatY = 1,
                       Color tint = Color(1, 1, 1));
+
+    enum class Effect
+    {
+        Fire,
+        Water
+    };
+
+    void Scenery(Point foot, int kind, float scale = 1, Color tint = Color(1, 1, 1));
+    void EffectQuad(Point a,
+                    Point b,
+                    Point c,
+                    Point d,
+                    Effect effect,
+                    Color tint = Color(1, 1, 1),
+                    Point uv0 = Point(0, 0),
+                    Point uv1 = Point(1, 1));
 
     void Person(Point foot, int style, int direction, int frame, Color tint = Color(1, 1, 1));
     void Text(
@@ -114,8 +130,10 @@ private:
     std::vector<Vertex> vertices;
     std::map<std::pair<std::wstring, bool>, Label> labels;
 
-    GLuint program = 0, vao = 0, vbo = 0, white = 0, materials = 0, people = 0, activeTexture = 0;
-    GLint viewport = -1;
+    GLuint program = 0, vao = 0, vbo = 0, white = 0, materials = 0, people = 0, scenery = 0,
+           activeTexture = 0;
+    GLint viewport = -1, timeUniform = -1;
+    float elapsedTime = 0;
     int width = 1, height = 1;
 
     void UseTexture(GLuint texture);
@@ -130,4 +148,5 @@ private:
                    float material = -1);
     void CreateMaterials();
     void CreatePeople();
+    void CreateScenery();
 };

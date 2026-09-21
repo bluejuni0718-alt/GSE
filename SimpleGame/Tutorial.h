@@ -1,20 +1,21 @@
 #pragma once
 #include "Renderer.h"
+#include "Scene.h"
 
 #include <vector>
 #include <string>
 
-class Tutorial
+class Tutorial : public Scene
 {
 public:
     explicit Tutorial(Renderer& renderer);
 
-    void Update(float dt);
-    void Draw();
+    void Update(float dt) override;
+    void Draw() override;
 
-    void Key(unsigned char key, bool down);
-    void Mouse(int x, int y, bool attack = false);
-    void ClearInput();
+    void Key(unsigned char key, bool down) override;
+    void Mouse(int x, int y, bool attack = false) override;
+    void ClearInput() override;
 
 private:
     struct Enemy

@@ -1,5 +1,6 @@
 ﻿#include "stdafx.h"
 #include "Renderer.h"
+#include "AssetCache.h"
 #include "Dependencies/freeglut.h"
 
 #include <fstream>
@@ -211,6 +212,7 @@ Renderer::Renderer(int w, int h)
     }
 
     viewport = glGetUniformLocation(program, "u_Viewport");
+    timeUniform = glGetUniformLocation(program, "u_Time");
     glUseProgram(program);
     glUniform1i(glGetUniformLocation(program, "u_Texture"), 0);
     glUseProgram(0);
@@ -235,6 +237,7 @@ Renderer::Renderer(int w, int h)
     white = Texture(1, 1, pixel);
     CreateMaterials();
     CreatePeople();
+    CreateScenery();
     activeTexture = white;
 }
 
@@ -243,7 +246,7 @@ Renderer::~Renderer()
     for (auto& entry : labels)
         glDeleteTextures(1, &entry.second.texture);
 
-    for (GLuint t : {white, materials, people})
+    for (GLuint t : {white, materials, people, scenery})
         if (t)
             glDeleteTextures(1, &t);
 
@@ -264,9 +267,10 @@ void Renderer::Resize(int w, int h)
     glViewport(0, 0, width, height);
 }
 
-void Renderer::Begin(Color c)
+void Renderer::Begin(Color c, float time)
 {
     vertices.clear();
+    elapsedTime = time;
     activeTexture = white;
     glClearColor(c.r, c.g, c.b, c.a);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -282,6 +286,7 @@ void Renderer::Flush()
 
     glUseProgram(program);
     glUniform2f(viewport, float(width), float(height));
+    glUniform1f(timeUniform, elapsedTime);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, activeTexture);
     glBindVertexArray(vao);
@@ -475,6 +480,14 @@ void Renderer::DrawSolidRect(
 void Renderer::CreateMaterials()
 {
     const int n = 64;
+    std::vector<unsigned char> cached;
+
+    if (AssetCache::Load(L"materials-v1.rgba", n * 6, n, cached))
+    {
+        materials = Texture(n * 6, n, cached.data());
+        return;
+    }
+
     std::vector<unsigned char> pixels(n * n * 6 * 4);
     unsigned seed = 711;
 
@@ -544,11 +557,20 @@ void Renderer::CreateMaterials()
                 pixels[i + 3] = 255;
             }
 
+    AssetCache::Save(L"materials-v1.rgba", n * 6, n, pixels);
     materials = Texture(n * 6, n, pixels.data());
 }
 
 void Renderer::CreatePeople()
 {
+    std::vector<unsigned char> cached;
+
+    if (AssetCache::Load(L"people-v1.rgba", 64 * 8, 96 * 4 * 7, cached))
+    {
+        people = Texture(64 * 8, 96 * 4 * 7, cached.data(), false);
+        return;
+    }
+
     Canvas sheet(64 * 8, 96 * 4 * 7);
 
     if (!sheet.bits)
@@ -677,5 +699,112 @@ void Renderer::CreatePeople()
             }
 
     auto rgba = sheet.Pixels();
+    AssetCache::Save(L"people-v1.rgba", sheet.width, sheet.height, rgba);
     people = Texture(sheet.width, sheet.height, rgba.data(), false);
+}
+
+void Renderer::Scenery(Point foot, int kind, float scale, Color tint)
+{
+    kind = std::max(0, std::min(6, kind));
+    ImageQuad(foot + Point(-112, -202) * scale,
+              foot + Point(112, -202) * scale,
+              foot + Point(112, 22) * scale,
+              foot + Point(-112, 22) * scale,
+              scenery,
+              {kind / 7.f, 0},
+              {(kind + 1) / 7.f, 1},
+              tint);
+}
+
+void Renderer::EffectQuad(Point a, Point b, Point c, Point d, Effect effect, Color tint, Point uv0, Point uv1)
+{
+    ImageQuad(a, b, c, d, white, uv0, uv1, tint, effect == Effect::Fire ? -2.f : -3.f);
+}
+
+void Renderer::CreateScenery()
+{
+    std::vector<unsigned char> cached;
+
+    if (AssetCache::Load(L"scenery-v2.rgba", 224 * 7, 224, cached))
+    {
+        scenery = Texture(224 * 7, 224, cached.data());
+        return;
+    }
+
+    Canvas sheet(224 * 7, 224);
+
+    if (!sheet.bits)
+        return;
+
+    // Pine: layered ellipses/triangles and a wood trunk, baked once into the atlas.
+    sheet.Rect(105, 100, 14, 102, RGB(88, 66, 41));
+    sheet.Rect(108, 108, 3, 88, RGB(126, 91, 50));
+
+    for (int i = 0; i < 4; ++i)
+    {
+        int y = 163 - i * 30, wide = 70 - i * 12;
+        sheet.Poly({{112 - wide, y}, {112, y - 77}, {112 + wide, y}},
+                   RGB(31 + i * 3, 67 + i * 4, 48 + i * 3));
+        sheet.Oval(112 - wide, y - 17, wide * 2, 30, RGB(35 + i * 3, 77 + i * 4, 52 + i * 3));
+    }
+
+    // Boulder.
+    int x = 224;
+    sheet.Poly({{x + 65, 196}, {x + 70, 158}, {x + 104, 141}, {x + 146, 155}, {x + 162, 196}},
+               RGB(90, 100, 94));
+    sheet.Poly({{x + 70, 158}, {x + 104, 141}, {x + 130, 165}, {x + 108, 180}}, RGB(130, 142, 130));
+    sheet.Poly({{x + 108, 180}, {x + 130, 165}, {x + 146, 155}, {x + 162, 196}}, RGB(63, 77, 75));
+
+    // Joseon-style shelter: tiled roof, plaster, exposed timber and paper window grid.
+    x = 448;
+    sheet.Poly({{x + 35, 149}, {x + 111, 183}, {x + 111, 106}, {x + 35, 72}}, RGB(188, 167, 124));
+    sheet.Poly({{x + 111, 183}, {x + 186, 149}, {x + 186, 72}, {x + 111, 106}}, RGB(128, 126, 105));
+
+    for (int i = 0; i < 4; ++i)
+        sheet.Rect(x + 40 + i * 22, 105 + i * 10, 4, 42, RGB(78, 56, 34));
+
+    sheet.Poly({{x + 125, 153}, {x + 171, 132}, {x + 171, 96}, {x + 125, 117}}, RGB(220, 174, 88));
+
+    for (int i = 0; i < 5; ++i)
+        sheet.Rect(x + 127 + i * 9, 119 - i * 4, 2, 28, RGB(70, 57, 36));
+
+    sheet.Poly({{x + 9, 81}, {x + 103, 29}, {x + 213, 78}, {x + 112, 133}}, RGB(45, 63, 71));
+
+    for (int i = 0; i < 12; ++i)
+    {
+        int px = x + 15 + i * 8, py = 78 + i * 4;
+        sheet.Poly({{px, py}, {px + 88, py - 45}, {px + 93, py - 42}, {px + 5, py + 3}}, RGB(71, 90, 94));
+    }
+
+    sheet.Poly({{x + 44, 156}, {x + 112, 187}, {x + 183, 154}, {x + 183, 166}, {x + 112, 199}, {x + 44, 168}},
+               RGB(100, 111, 99));
+
+    // Stone lantern pedestal; its fire is drawn by the fragment shader.
+    x = 672;
+    sheet.Rect(x + 99, 145, 26, 56, RGB(96, 103, 88));
+    sheet.Rect(x + 87, 196, 50, 9, RGB(113, 122, 104));
+    sheet.Rect(x + 90, 117, 43, 30, RGB(119, 127, 109));
+    sheet.Rect(x + 99, 122, 25, 20, RGB(23, 34, 30));
+    sheet.Poly({{x + 79, 119}, {x + 111, 96}, {x + 145, 119}}, RGB(75, 91, 87));
+
+    // Loot models are cached too; only transient glows are drawn as live effects.
+    x = 896;
+    sheet.Oval(x + 99, 181, 26, 22, RGB(206, 156, 44));
+    sheet.Oval(x + 102, 183, 20, 16, RGB(248, 206, 85));
+    sheet.Rect(x + 109, 187, 6, 6, RGB(58, 68, 50));
+
+    x = 1120;
+    sheet.Rect(x + 105, 175, 14, 9, RGB(138, 106, 54));
+    sheet.Oval(x + 101, 180, 22, 25, RGB(171, 64, 45));
+    sheet.Rect(x + 107, 185, 11, 12, RGB(224, 195, 132));
+
+    x = 1344;
+    sheet.Rect(x + 111, 182, 3, 23, RGB(80, 121, 60));
+    sheet.Oval(x + 95, 181, 17, 10, RGB(81, 151, 68));
+    sheet.Oval(x + 113, 189, 18, 9, RGB(109, 174, 79));
+    sheet.Oval(x + 104, 175, 12, 16, RGB(91, 167, 73));
+
+    auto pixels = sheet.Pixels();
+    AssetCache::Save(L"scenery-v2.rgba", sheet.width, sheet.height, pixels);
+    scenery = Texture(sheet.width, sheet.height, pixels.data());
 }
