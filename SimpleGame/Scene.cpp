@@ -107,7 +107,7 @@ void Scene::CollectDestroyedActors()
 
 void Scene::ReleaseDestroyedActors()
 {
-    InvalidateHierarchy();
+    InvalidateHierarchy();  
     hierarchyCache.clear();
     // Preserve final world coordinates for any external handles that outlive the scene.
     std::vector<std::pair<std::shared_ptr<Actor>, Point>> removed;
