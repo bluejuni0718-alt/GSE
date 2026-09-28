@@ -3,8 +3,28 @@
   "WorkspaceRootPath": "C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\",
   "Documents": [
     {
+      "AbsoluteMoniker": "D:0:0:{25179D6C-FA85-4619-8EDB-AC241382F6CA}|SimpleGame\\SimpleGame.vcxproj|C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\SimpleGame\\Scene.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
+      "RelativeMoniker": "D:0:0:{25179D6C-FA85-4619-8EDB-AC241382F6CA}|SimpleGame\\SimpleGame.vcxproj|solutionrelative:SimpleGame\\Scene.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
+    },
+    {
       "AbsoluteMoniker": "D:0:0:{25179D6C-FA85-4619-8EDB-AC241382F6CA}|SimpleGame\\SimpleGame.vcxproj|C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\SimpleGame\\LevelOne.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
       "RelativeMoniker": "D:0:0:{25179D6C-FA85-4619-8EDB-AC241382F6CA}|SimpleGame\\SimpleGame.vcxproj|solutionrelative:SimpleGame\\LevelOne.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{25179D6C-FA85-4619-8EDB-AC241382F6CA}|SimpleGame\\SimpleGame.vcxproj|C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\SimpleGame\\Tutorial.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
+      "RelativeMoniker": "D:0:0:{25179D6C-FA85-4619-8EDB-AC241382F6CA}|SimpleGame\\SimpleGame.vcxproj|solutionrelative:SimpleGame\\Tutorial.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{25179D6C-FA85-4619-8EDB-AC241382F6CA}|SimpleGame\\SimpleGame.vcxproj|C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\SimpleGame\\SimpleGame.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
+      "RelativeMoniker": "D:0:0:{25179D6C-FA85-4619-8EDB-AC241382F6CA}|SimpleGame\\SimpleGame.vcxproj|solutionrelative:SimpleGame\\SimpleGame.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{25179D6C-FA85-4619-8EDB-AC241382F6CA}|SimpleGame\\SimpleGame.vcxproj|C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\SimpleGame\\Scene.h||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
+      "RelativeMoniker": "D:0:0:{25179D6C-FA85-4619-8EDB-AC241382F6CA}|SimpleGame\\SimpleGame.vcxproj|solutionrelative:SimpleGame\\Scene.h||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{25179D6C-FA85-4619-8EDB-AC241382F6CA}|SimpleGame\\SimpleGame.vcxproj|C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\SimpleGame\\Actor.h||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
+      "RelativeMoniker": "D:0:0:{25179D6C-FA85-4619-8EDB-AC241382F6CA}|SimpleGame\\SimpleGame.vcxproj|solutionrelative:SimpleGame\\Actor.h||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
     }
   ],
   "DocumentGroupContainers": [
@@ -23,15 +43,75 @@
             {
               "$type": "Document",
               "DocumentIndex": 0,
+              "Title": "Scene.cpp",
+              "DocumentMoniker": "C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\SimpleGame\\Scene.cpp",
+              "RelativeDocumentMoniker": "SimpleGame\\Scene.cpp",
+              "ToolTip": "C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\SimpleGame\\Scene.cpp",
+              "RelativeToolTip": "SimpleGame\\Scene.cpp",
+              "ViewState": "AgIAAGQAAAAAAAAAAAAAAG0AAAAaAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000677|",
+              "WhenOpened": "2026-09-21T07:56:03.626Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 2,
+              "Title": "Tutorial.cpp",
+              "DocumentMoniker": "C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\SimpleGame\\Tutorial.cpp",
+              "RelativeDocumentMoniker": "SimpleGame\\Tutorial.cpp",
+              "ToolTip": "C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\SimpleGame\\Tutorial.cpp",
+              "RelativeToolTip": "SimpleGame\\Tutorial.cpp",
+              "ViewState": "AgIAAF4EAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000677|",
+              "WhenOpened": "2026-09-21T07:55:52.477Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 3,
+              "Title": "SimpleGame.cpp",
+              "DocumentMoniker": "C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\SimpleGame\\SimpleGame.cpp",
+              "RelativeDocumentMoniker": "SimpleGame\\SimpleGame.cpp",
+              "ToolTip": "C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\SimpleGame\\SimpleGame.cpp",
+              "RelativeToolTip": "SimpleGame\\SimpleGame.cpp",
+              "ViewState": "AgIAAFEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000677|",
+              "WhenOpened": "2026-09-21T07:55:47.199Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 4,
+              "Title": "Scene.h",
+              "DocumentMoniker": "C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\SimpleGame\\Scene.h",
+              "RelativeDocumentMoniker": "SimpleGame\\Scene.h",
+              "ToolTip": "C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\SimpleGame\\Scene.h",
+              "RelativeToolTip": "SimpleGame\\Scene.h",
+              "ViewState": "AgIAAGoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000680|",
+              "WhenOpened": "2026-09-21T07:54:06.743Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 5,
+              "Title": "Actor.h",
+              "DocumentMoniker": "C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\SimpleGame\\Actor.h",
+              "RelativeDocumentMoniker": "SimpleGame\\Actor.h",
+              "ToolTip": "C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\SimpleGame\\Actor.h",
+              "RelativeToolTip": "SimpleGame\\Actor.h",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000680|",
+              "WhenOpened": "2026-09-21T07:54:03.79Z"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 1,
               "Title": "LevelOne.cpp",
               "DocumentMoniker": "C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\SimpleGame\\LevelOne.cpp",
               "RelativeDocumentMoniker": "SimpleGame\\LevelOne.cpp",
               "ToolTip": "C:\\Users\\\uBC15\uC900\uAE30\\OneDrive\\\uBC14\uD0D5 \uD654\uBA74\\\uAC9C\uC18C\uACF5\\BaseProject\\SimpleGame\\LevelOne.cpp",
               "RelativeToolTip": "SimpleGame\\LevelOne.cpp",
-              "ViewState": "AgIAAPMAAAAAAAAAAAAAAPUAAAAbAAAAAAAAAA==",
+              "ViewState": "AgIAABYEAAAAAAAAAAAuwC4EAAAPAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000677|",
-              "WhenOpened": "2026-09-21T04:20:00.039Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-09-21T04:20:00.039Z"
             }
           ]
         }

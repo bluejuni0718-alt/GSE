@@ -34,23 +34,36 @@ namespace
     }
 }
 
-Tutorial::Tutorial(Renderer& renderer) : r(renderer)
+Tutorial::Tutorial(Renderer& renderer)
+    : r(renderer), playerActor(SpawnActor<Actor>(Point(10, 24), "Player")),
+      shrineActor(SpawnActor<Actor>(Point(176, 176), "Shrine"))
 {
+    ConfigureActors();
     // 100x100 -> 200x200: both axes doubled, area is four times larger.
     road = {{10, 24}, {76, 24}, {76, 120}, {176, 120}, {176, 176}};
     branches = {
         {{76, 24}, {140, 24}}, {{140, 24}, {176, 52}}, {{76, 120}, {30, 145}}, {{30, 145}, {60, 180}}};
-    houses = {{6, 28}, {20, 14}, {26, 36}, {34, 20}, {125, 18}, {139, 28}, {68, 76}};
-    residents = {
-        {npc, 1, L"이장 · 만석", L"장승의 봉인이 훼손된 뒤로 숲에서 요괴가 내려오고 있소."},
-        {{22, 28}, 2, L"약초꾼 · 연화", L"산길에 들기 전 약을 챙기세요. 회복약 두 개를 드릴게요."},
-        {{26, 42}, 1, L"농부 · 돌쇠", L"노루와 산토끼는 먼저 덤비지 않아요. 놀라지 않게 지나가세요."},
-        {{130, 24}, 4, L"보부상 · 덕수", L"동쪽 샛길에도 마을이 있소. 푸른 불을 따라가지는 마시오."},
-        {{76, 80}, 3, L"나무꾼 · 길상", L"숲의 허깨비는 붉은 기운이 모인 뒤 공격하오. 옆으로 피하시오."},
-        {{165, 120},
-         2,
-         L"행각승 · 혜담",
-         L"요괴 넷을 물리치고 장승에 부적을 붙이시오. 산길이 다시 열릴 것이오."}};
+    for (Point location : {Point(6, 28),
+                           Point(20, 14),
+                           Point(26, 36),
+                           Point(34, 20),
+                           Point(125, 18),
+                           Point(139, 28),
+                           Point(68, 76)})
+        houses.emplace_back(location, "House");
+    residents.emplace_back(npc, 1, L"이장 · 만석", L"장승의 봉인이 훼손된 뒤로 숲에서 요괴가 내려오고 있소.");
+    residents.emplace_back(
+        Point(22, 28), 2, L"약초꾼 · 연화", L"산길에 들기 전 약을 챙기세요. 회복약 두 개를 드릴게요.");
+    residents.emplace_back(
+        Point(26, 42), 1, L"농부 · 돌쇠", L"노루와 산토끼는 먼저 덤비지 않아요. 놀라지 않게 지나가세요.");
+    residents.emplace_back(
+        Point(130, 24), 4, L"보부상 · 덕수", L"동쪽 샛길에도 마을이 있소. 푸른 불을 따라가지는 마시오.");
+    residents.emplace_back(
+        Point(76, 80), 3, L"나무꾼 · 길상", L"숲의 허깨비는 붉은 기운이 모인 뒤 공격하오. 옆으로 피하시오.");
+    residents.emplace_back(Point(165, 120),
+                           2,
+                           L"행각승 · 혜담",
+                           L"요괴 넷을 물리치고 장승에 부적을 붙이시오. 산길이 다시 열릴 것이오.");
     unsigned seed = 1729;
 
     for (int i = 0; i < 5400; ++i)
@@ -62,21 +75,23 @@ Tutorial::Tutorial(Renderer& renderer) : r(renderer)
         Point p(x, y);
         bool nearHouse = false;
 
-        for (Point house : houses)
-            if (Length(p - house) < 4)
+        for (const auto& house : houses)
+            if (!house.IsPendingDestroy() && Length(p - house.GetActorLocation()) < 4)
                 nearHouse = true;
 
         if (!Path(p, true) && !nearHouse)
-            props.push_back({p, i % 5 == 0 ? 1 : 0, .85f + (i % 7) * .09f});
+            props.emplace_back(p, i % 5 == 0 ? 1 : 0, .85f + (i % 7) * .09f);
     }
 
+    CreateRouteActors();
     Reset();
+    BeginActors();
 }
 
 void Tutorial::Reset()
 {
-    player = {10, 24};
-    camera = player;
+    playerActor->SetActorLocation({10, 24});
+    camera = PlayerLocation();
     facing = {1, 0};
     mouse = {r.Width() * .5f, r.Height() * .55f - 18};
     hp = 100;
@@ -92,15 +107,15 @@ void Tutorial::Reset()
     hitTimer = attackCD = spellCD = dashCD = dashTime = slash = 0;
     shots.clear();
     enemies.clear();
-    enemies.emplace_back(Point(54, 24), 0, 100);
-    enemies.emplace_back(Point(76, 96), 0, 140);
-    enemies.emplace_back(Point(80, 102), 1, 100);
-    enemies.emplace_back(Point(176, 170), 2, 250);
+    enemies.emplace_back(Point(54, 24), 0, 100.f);
+    enemies.emplace_back(Point(76, 96), 0, 140.f);
+    enemies.emplace_back(Point(80, 102), 1, 100.f);
+    enemies.emplace_back(Point(176, 170), 2, 250.f);
     animals.clear();
     const Point habitats[] = {
         {30, 28}, {36, 24}, {59, 27}, {72, 65}, {92, 119}, {128, 26}, {174, 140}, {32, 146}, {58, 176}};
     for (int i = 0; i < 9; ++i)
-        animals.push_back({habitats[i], habitats[i], {1, 0}, i % 3});
+        animals.emplace_back(habitats[i], habitats[i], Point(1, 0), i % 3);
     ClearInput();
     Tell(L"등불이 켜진 마을에서 이장 만석을 찾아 대화하세요. [E]");
 }
@@ -137,14 +152,14 @@ bool Tutorial::Path(Point p, bool shortcut) const
         if (SegmentDistance(p, path.first, path.second) < 4.5f)
             return true;
 
-    if (Length(p - npc) < 12 || Length(p - Point(26, 36)) < 11 || Length(p - shrine) < 9.4f ||
+    if (Length(p - npc) < 12 || Length(p - Point(26, 36)) < 11 || Length(p - ShrineLocation()) < 9.4f ||
         Length(p - Point(76, 100)) < 10)
         return true;
 
     if (Length(p - Point(130, 24)) < 10 || Length(p - Point(30, 145)) < 9)
         return true;
 
-    if (shortcut && SegmentDistance(p, Point(16, 24), shrine) < 3.8f)
+    if (shortcut && SegmentDistance(p, Point(16, 24), ShrineLocation()) < 3.8f)
         return true;
 
     return false;
@@ -155,8 +170,9 @@ bool Tutorial::GroundPassable(Point p) const
     if (p.x < 4 || p.y < 6 || p.x > 196 || p.y > 196)
         return false;
 
-    for (Point house : houses)
-        if (Length(p - house) < 2.3f)
+    for (const auto& house : houses)
+        if (house.BlocksMovement() && !house.IsPendingDestroy() &&
+            Length(p - house.GetActorLocation()) < 2.3f)
             return false;
 
     return true;
@@ -200,7 +216,7 @@ Point Tutorial::Project(Point p, float z) const
 
 Point Tutorial::Aim() const
 {
-    Point d = mouse - Project(player, 18);
+    Point d = mouse - Project(PlayerLocation(), 18);
 
     if (Length(d) < 4)
         return facing;
@@ -249,8 +265,8 @@ void Tutorial::Key(unsigned char raw, bool down)
             Reset();
         else
         {
-            player = {20, 24};
-            camera = player;
+            playerActor->SetActorLocation({20, 24});
+            camera = PlayerLocation();
             hp = 100;
             potions = 3;
             dead = false;
@@ -259,9 +275,9 @@ void Tutorial::Key(unsigned char raw, bool down)
             hitTimer = 2;
 
             for (auto& e : enemies)
-                if (e.hp > 0)
+                if (!e.IsPendingDestroy() && e.hp > 0)
                 {
-                    e.p = e.home;
+                    e.SetActorLocation(e.home);
                     e.hp = e.maxHp;
                     e.windup = 0;
                     e.cooldown = 1;
@@ -313,7 +329,9 @@ int Tutorial::NearbyResident() const
 
     for (size_t i = 0; i < residents.size(); ++i)
     {
-        float d = Length(player - residents[i].p);
+        if (residents[i].IsPendingDestroy())
+            continue;
+        float d = Length(PlayerLocation() - residents[i].GetActorLocation());
 
         if (d < distance)
         {
@@ -327,6 +345,11 @@ int Tutorial::NearbyResident() const
 
 void Tutorial::Interact()
 {
+    if (speaker >= 0 && residents[speaker].IsPendingDestroy())
+    {
+        dialog = speaker = -1;
+        return;
+    }
     if (dialog >= 10)
     {
         if (speaker == 1 && !herbalGift)
@@ -382,7 +405,7 @@ void Tutorial::Interact()
             dialog = 10;
         ClearInput();
     }
-    else if (Length(player - shrine) < 3.5f)
+    else if (!shrineActor->IsPendingDestroy() && Length(PlayerLocation() - ShrineLocation()) < 3.5f)
     {
         if (quest == 1 && Kills() == 4)
         {
@@ -409,7 +432,8 @@ void Tutorial::Attack()
     attackCD = .48f;
 
     for (auto& e : enemies)
-        if (e.hp > 0 && Length(e.p - player) < 2.1f && Dot(Unit(e.p - player), facing) > .05f)
+        if (!e.IsPendingDestroy() && e.hp > 0 && Length(e.GetActorLocation() - PlayerLocation()) < 2.1f &&
+            Dot(Unit(e.GetActorLocation() - PlayerLocation()), facing) > .05f)
         {
             e.hp = std::max(0.f, e.hp - 25);
             e.flash = .18f;
@@ -422,7 +446,9 @@ void Tutorial::Attack()
         }
 
     for (auto& animal : animals)
-        if (animal.hp > 0 && Length(animal.p - player) < 2.1f && Dot(Unit(animal.p - player), facing) > .05f)
+        if (!animal.IsPendingDestroy() && animal.hp > 0 &&
+            Length(animal.GetActorLocation() - PlayerLocation()) < 2.1f &&
+            Dot(Unit(animal.GetActorLocation() - PlayerLocation()), facing) > .05f)
         {
             animal.hp = std::max(0.f, animal.hp - 25);
             animal.fear = 5;
@@ -436,7 +462,7 @@ void Tutorial::Spell()
         return;
 
     facing = Aim();
-    shots.push_back({player + facing * .45f, facing * 9, 1.8f, false});
+    shots.emplace_back(PlayerLocation() + facing * .45f, facing * 9, 1.8f, false);
     spellCD = 3;
 }
 
@@ -457,11 +483,28 @@ void Tutorial::Hurt(float amount)
 
 void Tutorial::Update(float dt)
 {
+    if (speaker >= 0 && residents[speaker].IsPendingDestroy())
+        dialog = speaker = -1;
     if (paused || dead || complete || dialog >= 0)
         return;
 
     elapsed += dt;
     clock += dt;
+    noticeTime = std::max(0.f, noticeTime - dt);
+    TickActors(dt);
+    shots.RemoveDestroyed();
+    enemies.RemoveDestroyed();
+    animals.RemoveDestroyed();
+    // Dialogue roles use stable resident indices; retain their inactive handles.
+    props.RemoveDestroyed();
+    houses.RemoveDestroyed();
+}
+
+void Tutorial::UpdatePlayer(float dt)
+{
+    if (paused || dead || complete || dialog >= 0)
+        return;
+
     auto decay = [dt](float& value)
     {
         value = std::max(0.f, value - dt);
@@ -471,160 +514,167 @@ void Tutorial::Update(float dt)
     decay(spellCD);
     decay(dashCD);
     decay(slash);
-    decay(noticeTime);
-    Point previous = player;
+    Point previous = PlayerLocation();
     Point input(float(keys['d']) - float(keys['a']), float(keys['s']) - float(keys['w']));
 
     if (dashTime > 0)
     {
-        Move(player, dashDirection * (11 * dt));
+        Move(*playerActor, dashDirection * (11 * dt));
         decay(dashTime);
     }
     else if (Length(input) > .1f)
     {
         facing = Unit(Point(input.x + 2 * input.y, 2 * input.y - input.x));
-        Move(player, facing * (3.8f * dt));
+        Move(*playerActor, facing * (3.8f * dt));
     }
 
-    float traveled = Length(player - previous);
+    float traveled = Length(PlayerLocation() - previous);
     moving = traveled > .0001f;
     walkPhase += traveled * 3;
-    camera = camera + (player - camera) * (1 - std::exp(-9 * dt));
+    camera = camera + (PlayerLocation() - camera) * (1 - std::exp(-9 * dt));
+}
 
-    // Wildlife is neutral: it wanders or flees, never damages or chases the player.
-
-    for (size_t i = 0; i < animals.size(); ++i)
+void Tutorial::UpdateAnimal(Animal& animal, float dt)
+{
+    auto decay = [dt](float& value)
     {
-        auto& animal = animals[i];
+        value = std::max(0.f, value - dt);
+    };
 
-        if (animal.hp <= 0)
-            continue;
-        decay(animal.fear);
-        Point direction;
+    size_t i = animal.wanderIndex;
 
-        if (animal.fear > 0 || Length(player - animal.p) < 2.5f)
-            direction = Unit(animal.p - player);
-        else if (Length(animal.p - animal.home) > 4)
-            direction = Unit(animal.home - animal.p);
-        else
-            direction = Unit(Point(std::sin(clock * .32f + i * 2.1f), std::cos(clock * .25f + i * 1.7f)));
-        bool walking =
-            animal.fear > 0 || Length(player - animal.p) < 2.5f || std::sin(clock * .8f + i) > -.25f;
+    if (animal.hp <= 0)
+        return;
+    decay(animal.fear);
+    Point direction;
 
-        if (walking)
+    if (animal.fear > 0 || Length(PlayerLocation() - animal.GetActorLocation()) < 2.5f)
+        direction = Unit(animal.GetActorLocation() - PlayerLocation());
+    else if (Length(animal.GetActorLocation() - animal.home) > 4)
+        direction = Unit(animal.home - animal.GetActorLocation());
+    else
+        direction = Unit(Point(std::sin(clock * .32f + i * 2.1f), std::cos(clock * .25f + i * 1.7f)));
+    bool walking = animal.fear > 0 || Length(PlayerLocation() - animal.GetActorLocation()) < 2.5f ||
+                   std::sin(clock * .8f + i) > -.25f;
+
+    if (walking)
+    {
+        float speed = (animal.fear > 0 ? 4.8f : 1.f) * (animal.kind == 1 ? 1.2f : 1.f);
+        Point next = animal.GetActorLocation() + direction * (speed * dt);
+
+        if (GroundPassable(next) && Path(next, true))
         {
-            float speed = (animal.fear > 0 ? 4.8f : 1.f) * (animal.kind == 1 ? 1.2f : 1.f);
-            Point next = animal.p + direction * (speed * dt);
-
-            if (GroundPassable(next) && Path(next, true))
-            {
-                animal.p = next;
-                animal.direction = direction;
-                animal.phase += speed * dt * 5;
-            }
+            animal.SetActorLocation(next);
+            animal.direction = direction;
+            animal.phase += speed * dt * 5;
         }
     }
+}
 
+void Tutorial::UpdateEnemy(Enemy& e, float dt)
+{
     if (quest == 0)
         return;
 
-    for (auto& e : enemies)
+    auto decay = [dt](float& value)
     {
-        if (e.hp <= 0)
-            continue;
-        decay(e.flash);
-        decay(e.cooldown);
-        float distance = Length(player - e.p);
+        value = std::max(0.f, value - dt);
+    };
 
-        if (e.windup > 0)
+    if (e.hp <= 0)
+        return;
+    decay(e.flash);
+    decay(e.cooldown);
+    float distance = Length(PlayerLocation() - e.GetActorLocation());
+
+    if (e.windup > 0)
+    {
+        e.windup -= dt;
+
+        if (e.windup <= 0)
         {
-            e.windup -= dt;
-
-            if (e.windup <= 0)
-            {
-                if (e.kind == 1)
-                    shots.push_back({e.p, e.aim * 4.2f, 3.2f, true});
-                else if (distance < 2.3f && Dot(Unit(player - e.p), e.aim) > -.15f)
-                    Hurt(e.kind == 2 ? 24.f : 16.f);
-                e.cooldown = e.kind == 2 ? 1.6f : 2.1f;
-            }
+            if (e.kind == 1)
+                shots.emplace_back(e.GetActorLocation(), e.aim * 4.2f, 3.2f, true);
+            else if (distance < 2.3f && Dot(Unit(PlayerLocation() - e.GetActorLocation()), e.aim) > -.15f)
+                Hurt(e.kind == 2 ? 24.f : 16.f);
+            e.cooldown = e.kind == 2 ? 1.6f : 2.1f;
         }
-        else if (distance < 8 && Length(player - e.home) < 11)
-        {
-            float range = e.kind == 1 ? 5.5f : 1.6f;
-
-            if (distance > range)
-                Move(e.p, Unit(player - e.p) * (e.kind == 2 ? 1.3f : 1.55f) * dt);
-            else if (e.cooldown <= 0)
-            {
-                e.windup = e.kind == 1 ? 1.f : .8f;
-                e.aim = Unit(player - e.p);
-            }
-        }
-        else if (Length(e.p - e.home) > .2f)
-            Move(e.p, Unit(e.home - e.p) * dt);
     }
-
-    for (auto& shot : shots)
+    else if (distance < 8 && Length(PlayerLocation() - e.home) < 11)
     {
-        shot.life -= dt;
-        int steps = std::max(1, static_cast<int>(Length(shot.velocity) * dt / .15f) + 1);
+        float range = e.kind == 1 ? 5.5f : 1.6f;
 
-        for (int i = 0; i < steps && shot.life > 0; ++i)
+        if (distance > range)
+            Move(e, Unit(PlayerLocation() - e.GetActorLocation()) * (e.kind == 2 ? 1.3f : 1.55f) * dt);
+        else if (e.cooldown <= 0)
         {
-            shot.p = shot.p + shot.velocity * (dt / steps);
+            e.windup = e.kind == 1 ? 1.f : .8f;
+            e.aim = Unit(PlayerLocation() - e.GetActorLocation());
+        }
+    }
+    else if (Length(e.GetActorLocation() - e.home) > .2f)
+        Move(e, Unit(e.home - e.GetActorLocation()) * dt);
+}
 
-            if (!Walkable(shot.p))
+void Tutorial::UpdateShot(Shot& shot, float dt)
+{
+    if (quest == 0)
+        return;
+
+    shot.life -= dt;
+    int steps = std::max(1, static_cast<int>(Length(shot.velocity) * dt / .15f) + 1);
+
+    for (int i = 0; i < steps && shot.life > 0; ++i)
+    {
+        shot.SetActorLocation(shot.GetActorLocation() + shot.velocity * (dt / steps));
+
+        if (!Walkable(shot.GetActorLocation()))
+        {
+            shot.life = 0;
+            break;
+        }
+
+        if (shot.hostile)
+        {
+            if (Length(shot.GetActorLocation() - PlayerLocation()) < .55f)
             {
+                Hurt(14);
                 shot.life = 0;
-                break;
             }
-
-            if (shot.hostile)
-            {
-                if (Length(shot.p - player) < .55f)
-                {
-                    Hurt(14);
-                    shot.life = 0;
-                }
-            }
-            else
-                for (auto& e : enemies)
-                    if (e.hp > 0 && Length(shot.p - e.p) < .75f)
-                    {
-                        e.hp = std::max(0.f, e.hp - 40);
-                        e.flash = .18f;
-                        shot.life = 0;
-
-                        if (e.hp == 0)
-                        {
-                            ++materials;
-                            Tell(L"요괴를 물리쳤습니다. 영혼 재료를 획득했습니다.");
-                        }
-
-                        break;
-                    }
-
-            if (!shot.hostile && shot.life > 0)
-                for (auto& animal : animals)
-                    if (animal.hp > 0 && Length(shot.p - animal.p) < .7f)
-                    {
-                        animal.hp = std::max(0.f, animal.hp - 40);
-                        animal.fear = 5;
-                        shot.life = 0;
-                        Tell(L"야생동물은 요괴가 아닙니다. 먼저 공격하지 않으니 지나가세요.");
-                        break;
-                    }
         }
+        else
+            for (auto& e : enemies)
+                if (!e.IsPendingDestroy() && e.hp > 0 &&
+                    Length(shot.GetActorLocation() - e.GetActorLocation()) < .75f)
+                {
+                    e.hp = std::max(0.f, e.hp - 40);
+                    e.flash = .18f;
+                    shot.life = 0;
+
+                    if (e.hp == 0)
+                    {
+                        ++materials;
+                        Tell(L"요괴를 물리쳤습니다. 영혼 재료를 획득했습니다.");
+                    }
+
+                    break;
+                }
+
+        if (!shot.hostile && shot.life > 0)
+            for (auto& animal : animals)
+                if (!animal.IsPendingDestroy() && animal.hp > 0 &&
+                    Length(shot.GetActorLocation() - animal.GetActorLocation()) < .7f)
+                {
+                    animal.hp = std::max(0.f, animal.hp - 40);
+                    animal.fear = 5;
+                    shot.life = 0;
+                    Tell(L"야생동물은 요괴가 아닙니다. 먼저 공격하지 않으니 지나가세요.");
+                    break;
+                }
     }
 
-    shots.erase(std::remove_if(shots.begin(),
-                               shots.end(),
-                               [](const Shot& s)
-                               {
-                                   return s.life <= 0;
-                               }),
-                shots.end());
+    if (shot.life <= 0)
+        shot.Destroy();
 }
 
 void Tutorial::GroundDiamond(Point p, float radius, Color c)
@@ -638,7 +688,7 @@ void Tutorial::GroundDiamond(Point p, float radius, Color c)
 
 void Tutorial::Tree(const Prop& prop)
 {
-    Point p = Project(prop.p);
+    Point p = Project(prop.GetActorLocation());
     float s = prop.size;
 
     if (prop.kind == 1)
@@ -655,7 +705,7 @@ void Tutorial::Tree(const Prop& prop)
     }
 
     // Fade foreground foliage near the hero, keeping the feet-based painter order.
-    Point hero = Project(player);
+    Point hero = Project(PlayerLocation());
     float alpha = (std::abs(hero.x - p.x) < 65 && hero.y < p.y && hero.y > p.y - 160 * s) ? .3f : 1.f;
     r.Ellipse(p, 25 * s, 12 * s, Color(.02f, .035f, .04f, .3f));
     r.Rect(p.x - 5 * s, p.y - 85 * s, 10 * s, 85 * s, Color(.19f, .17f, .14f, alpha));
@@ -786,7 +836,7 @@ namespace
     }
 }
 
-void Tutorial::Actor(Point world, int kind, float flash)
+void Tutorial::DrawCharacter(Point world, int kind, float flash)
 {
     Point p = Project(world);
     float bob = std::sin(clock * 3 + world.x) * 2;
@@ -824,15 +874,16 @@ void Tutorial::Actor(Point world, int kind, float flash)
     else
     {
         style = kind == 4 ? 6 : 5;
-        direction = Unit(player - world);
+        direction = Unit(PlayerLocation() - world);
 
         for (const auto& e : enemies)
-            if (Length(e.p - world) < .01f)
+            if (Length(e.GetActorLocation() - world) < .01f)
             {
-                frame = e.windup > 0 ? 7
-                                     : (Length(player - world) < 8 && Length(player - world) > 1.6f
-                                            ? 1 + int(clock * 8) % 6
-                                            : 0);
+                frame = e.windup > 0
+                            ? 7
+                            : (Length(PlayerLocation() - world) < 8 && Length(PlayerLocation() - world) > 1.6f
+                                   ? 1 + int(clock * 8) % 6
+                                   : 0);
                 break;
             }
     }
@@ -842,7 +893,7 @@ void Tutorial::Actor(Point world, int kind, float flash)
 
 void Tutorial::Wildlife(const Animal& animal)
 {
-    Point p = Project(animal.p);
+    Point p = Project(animal.GetActorLocation());
     float face = (animal.direction.x - animal.direction.y) < 0 ? -1.f : 1.f;
 
     if (animal.hp <= 0)
@@ -909,185 +960,136 @@ void Tutorial::Wildlife(const Animal& animal)
 void Tutorial::Draw()
 {
     r.Begin(Color(.055f, .085f, .10f));
-    float span = r.Width() / 72.f + r.Height() / 36.f + 8;
-    int xmin = std::max(0, int(camera.x - span)), xmax = std::min(199, int(camera.x + span));
-    int ymin = std::max(0, int(camera.y - span)), ymax = std::min(199, int(camera.y + span));
+    DrawActors(r,
+               [this](Point location)
+               {
+                   return Project(location);
+               });
+    r.Flush();
+}
 
-    for (int x = xmin; x <= xmax; ++x)
-        for (int y = ymin; y <= ymax; ++y)
-        {
-            Point world{float(x), float(y)}, p = Project(world);
-
-            if (p.x < -75 || p.x > r.Width() + 75 || p.y < -50 || p.y > r.Height() + 50)
-                continue;
-            bool trail = Path(world, quest >= 2);
-            bool village = Length(world - npc) < 10 || Length(world - Point(130, 24)) < 9;
-            Renderer::Material material = village ? Renderer::Stone
-                                          : trail ? Renderer::Dirt
-                                                  : Renderer::Grass;
-            float shade = .84f + ((x * 17 + y * 31) % 13) * .009f;
-            r.MaterialQuad(Project(world + Point(-.5f, -.5f)),
-                           Project(world + Point(.5f, -.5f)),
-                           Project(world + Point(.5f, .5f)),
-                           Project(world + Point(-.5f, .5f)),
-                           material,
-                           1,
-                           1,
-                           Color(shade, shade, shade));
-        }
-
-    // Lantern pools and route stones.
-
-    for (size_t i = 1; i < road.size(); ++i)
+void Tutorial::DrawTerrain()
+{
+    const int pathState = quest >= 2 ? 1 : 0;
+    if (terrainPathState != pathState)
     {
-        Point delta = road[i] - road[i - 1];
-        int count = int(Length(delta) / 5);
-
-        for (int j = 0; j <= count; ++j)
-        {
-            Point world = road[i - 1] + delta * (float(j) / std::max(1, count));
-            Point p = Project(world + Point(0, 2.1f));
-
-            if (p.x < -70 || p.x > r.Width() + 70 || p.y < -30 || p.y > r.Height() + 70)
-                continue;
-
-            for (int k = 4; k > 0; --k)
-                r.Ellipse(p, k * 14.f, k * 7.f, Color(.91f, .57f, .2f, .018f));
-            r.Rect(p.x - 2, p.y - 15, 4, 15, Color(.2f, .18f, .13f));
-            r.Rect(p.x - 4, p.y - 20, 8, 7, Color(.92f, .67f, .31f));
-        }
+        r.ClearCachedGeometry();
+        terrainPathState = pathState;
     }
 
-    if (quest < 2)
+    const Point offset = Project(Point());
+    const auto projectFixed = [](Point p)
     {
-        Point gate = Project(Point(23, 31));
-        r.Line(gate + Point(-60, -26), gate + Point(60, 26), 6, Color(.48f, .3f, .22f));
-        r.Line(gate + Point(-60, -8), gate + Point(60, 44), 5, Color(.36f, .24f, .18f));
-    }
-
-    for (const auto& e : enemies)
-        if (e.hp > 0 && e.windup > 0)
-        {
-            if (e.kind == 1)
-                r.Line(Project(e.p), Project(e.p + e.aim * 6), 5, Color(.9f, .37f, .24f, .45f));
-            else
-                GroundDiamond(e.p + e.aim * .7f, 1.5f, Color(.85f, .28f, .18f, .33f));
-        }
-
-    struct Item
-    {
-        float depth;
-        int type, index;
+        return Point((p.x - p.y) * 36, (p.x + p.y) * 18);
     };
-
-    std::vector<Item> items;
-
-    for (size_t i = 0; i < props.size(); ++i)
-    {
-        Point p = Project(props[i].p);
-
-        if (p.x > -120 && p.x < r.Width() + 120 && p.y > -20 && p.y < r.Height() + 200)
-            items.push_back({props[i].p.x + props[i].p.y, 0, int(i)});
-    }
-
-    items.push_back({player.x + player.y, 1, 0});
-
-    for (size_t i = 0; i < residents.size(); ++i)
-        items.push_back({residents[i].p.x + residents[i].p.y, 2, int(i)});
-
-    for (size_t i = 0; i < animals.size(); ++i)
-        items.push_back({animals[i].p.x + animals[i].p.y, 6, int(i)});
-    items.push_back({shrine.x + shrine.y, 3, 0});
-
-    for (size_t i = 0; i < houses.size(); ++i)
-        items.push_back({houses[i].x + houses[i].y, 4, int(i)});
-
-    for (size_t i = 0; i < enemies.size(); ++i)
-        if (enemies[i].hp > 0)
-            items.push_back({enemies[i].p.x + enemies[i].p.y, 5, int(i)});
-    std::stable_sort(items.begin(),
-                     items.end(),
-                     [](const Item& a, const Item& b)
-                     {
-                         return a.depth < b.depth;
-                     });
-
-    for (const auto& item : items)
-    {
-        Point world = item.type == 0   ? props[item.index].p
-                      : item.type == 1 ? player
-                      : item.type == 2 ? residents[item.index].p
-                      : item.type == 3 ? shrine
-                      : item.type == 4 ? houses[item.index]
-                      : item.type == 5 ? enemies[item.index].p
-                                       : animals[item.index].p;
-        Point screen = Project(world);
-
-        if (screen.x < -170 || screen.x > r.Width() + 170 || screen.y < -20 || screen.y > r.Height() + 220)
-            continue;
-
-        if (item.type == 0)
-            Tree(props[item.index]);
-        else if (item.type == 1)
-            Actor(player, 0, hitTimer > 0 ? (.5f + .5f * std::sin(clock * 30)) : 0);
-        else if (item.type == 2)
+    for (int cy = 0; cy < 7; ++cy)
+        for (int cx = 0; cx < 7; ++cx)
         {
-            const auto& resident = residents[item.index];
-            Point p = Project(resident.p);
-            r.Ellipse(p, 17, 7, Color(.01f, .02f, .025f, .5f));
-            r.Person(p, resident.style, 0, 0);
+            const int x0 = cx * 32, y0 = cy * 32;
+            const int x1 = std::min(200, x0 + 32), y1 = std::min(200, y0 + 32);
+            const Point center = Project(Point((x0 + x1 - 1) * .5f, (y0 + y1 - 1) * .5f));
+            const float radiusX = (x1 - x0 + y1 - y0) * 18.f, radiusY = radiusX * .5f;
+            if (center.x + radiusX < 0 || center.x - radiusX > r.Width() || center.y + radiusY < 0 ||
+                center.y - radiusY > r.Height())
+                continue;
+
+            r.DrawCachedGeometry(1000 + cy * 7 + cx,
+                                 offset,
+                                 [&]()
+                                 {
+                                     for (int x = x0; x < x1; ++x)
+                                         for (int y = y0; y < y1; ++y)
+                                         {
+                                             const Point world{float(x), float(y)};
+                                             const bool trail = Path(world, quest >= 2);
+                                             const bool village = Length(world - npc) < 10 ||
+                                                                  Length(world - Point(130, 24)) < 9;
+                                             const auto material = village ? Renderer::Stone
+                                                                   : trail ? Renderer::Dirt
+                                                                           : Renderer::Grass;
+                                             const float shade = .84f + ((x * 17 + y * 31) % 13) * .009f;
+                                             r.MaterialQuad(projectFixed(world + Point(-.5f, -.5f)),
+                                                            projectFixed(world + Point(.5f, -.5f)),
+                                                            projectFixed(world + Point(.5f, .5f)),
+                                                            projectFixed(world + Point(-.5f, .5f)),
+                                                            material,
+                                                            1,
+                                                            1,
+                                                            Color(shade, shade, shade));
+                                         }
+                                 });
         }
-        else if (item.type == 4)
-            House(houses[item.index]);
-        else if (item.type == 6)
-            Wildlife(animals[item.index]);
-        else if (item.type == 5)
-        {
-            const auto& e = enemies[item.index];
-            Actor(e.p, e.kind == 1 ? 3 : e.kind == 2 ? 4 : 2, e.flash);
-            Point p = Project(e.p, 85);
-            r.Rect(p.x - 19, p.y, 38, 4, Color(.08f, .08f, .09f));
-            r.Rect(p.x - 19, p.y, 38 * e.hp / e.maxHp, 4, Color(.72f, .36f, .31f));
-        }
-        else
-        {
-            Point p = Project(shrine);
+}
 
-            for (int k = 5; k > 0; --k)
-                r.Ellipse(p + Point(0, -40),
-                          k * 15.f,
-                          k * 18.f,
-                          quest >= 2 ? Color(.95f, .64f, .24f, .035f) : Color(.15f, .7f, .66f, .025f));
-            r.MaterialQuad(p + Point(-14, -103),
-                           p + Point(14, -103),
-                           p + Point(14, 0),
-                           p + Point(-14, 0),
-                           Renderer::Wood,
-                           1,
-                           3,
-                           Color(.9f, .85f, .7f));
-            r.Rect(p.x - 10, p.y - 97, 20, 31, Color(.58f, .42f, .24f));
-            r.Rect(p.x - 7, p.y - 90, 5, 5, Color(.1f, .12f, .1f));
-            r.Rect(p.x + 3, p.y - 90, 5, 5, Color(.1f, .12f, .1f));
-            r.Line(p + Point(-8, -75), p + Point(9, -78), 3, Color(.1f, .12f, .1f));
-            r.Rect(p.x - 6, p.y - 54, 12, 26, quest >= 2 ? Color(.97f, .8f, .39f) : Color(.46f, .52f, .43f));
-            r.Line(p + Point(-3, -49), p + Point(3, -34), 2, Color(.7f, .2f, .16f));
-        }
-    }
+void Tutorial::DrawResident(const Resident& resident)
+{
+    Point p = Project(resident.GetActorLocation());
+    r.Ellipse(p, 17, 7, Color(.01f, .02f, .025f, .5f));
+    r.Person(p, resident.style, 0, 0);
+}
 
-    for (const auto& shot : shots)
-    {
-        Point p = Project(shot.p, 22);
-        r.Ellipse(p, 15, 10, shot.hostile ? Color(.2f, .95f, .78f, .2f) : Color(1, .7f, .3f, .2f));
-        r.Rect(p.x - 4, p.y - 7, 8, 14, shot.hostile ? Color(.4f, 1, .8f) : Color(1, .86f, .5f));
+void Tutorial::DrawEnemy(const Enemy& e)
+{
+    DrawCharacter(e.GetActorLocation(), e.kind == 1 ? 3 : e.kind == 2 ? 4 : 2, e.flash);
+    Point p = Project(e.GetActorLocation(), 85);
+    r.Rect(p.x - 19, p.y, 38, 4, Color(.08f, .08f, .09f));
+    r.Rect(p.x - 19, p.y, 38 * e.hp / e.maxHp, 4, Color(.72f, .36f, .31f));
+}
 
-        if (!shot.hostile)
-            r.Line(p + Point(-2, -4), p + Point(2, 4), 2, Color(.75f, .2f, .12f));
-    }
+void Tutorial::DrawEnemyGround(const Enemy& e)
+{
+    if (e.hp <= 0 || e.windup <= 0)
+        return;
 
+    if (e.kind == 1)
+        r.Line(Project(e.GetActorLocation()),
+               Project(e.GetActorLocation() + e.aim * 6),
+               5,
+               Color(.9f, .37f, .24f, .45f));
+    else
+        GroundDiamond(e.GetActorLocation() + e.aim * .7f, 1.5f, Color(.85f, .28f, .18f, .33f));
+}
+
+void Tutorial::DrawShrine()
+{
+    Point p = Project(ShrineLocation());
+
+    for (int k = 5; k > 0; --k)
+        r.Ellipse(p + Point(0, -40),
+                  k * 15.f,
+                  k * 18.f,
+                  quest >= 2 ? Color(.95f, .64f, .24f, .035f) : Color(.15f, .7f, .66f, .025f));
+    r.MaterialQuad(p + Point(-14, -103),
+                   p + Point(14, -103),
+                   p + Point(14, 0),
+                   p + Point(-14, 0),
+                   Renderer::Wood,
+                   1,
+                   3,
+                   Color(.9f, .85f, .7f));
+    r.Rect(p.x - 10, p.y - 97, 20, 31, Color(.58f, .42f, .24f));
+    r.Rect(p.x - 7, p.y - 90, 5, 5, Color(.1f, .12f, .1f));
+    r.Rect(p.x + 3, p.y - 90, 5, 5, Color(.1f, .12f, .1f));
+    r.Line(p + Point(-8, -75), p + Point(9, -78), 3, Color(.1f, .12f, .1f));
+    r.Rect(p.x - 6, p.y - 54, 12, 26, quest >= 2 ? Color(.97f, .8f, .39f) : Color(.46f, .52f, .43f));
+    r.Line(p + Point(-3, -49), p + Point(3, -34), 2, Color(.7f, .2f, .16f));
+}
+
+void Tutorial::DrawShot(const Shot& shot)
+{
+    Point p = Project(shot.GetActorLocation(), 22);
+    r.Ellipse(p, 15, 10, shot.hostile ? Color(.2f, .95f, .78f, .2f) : Color(1, .7f, .3f, .2f));
+    r.Rect(p.x - 4, p.y - 7, 8, 14, shot.hostile ? Color(.4f, 1, .8f) : Color(1, .86f, .5f));
+
+    if (!shot.hostile)
+        r.Line(p + Point(-2, -4), p + Point(2, 4), 2, Color(.75f, .2f, .12f));
+}
+
+void Tutorial::DrawSlash()
+{
     if (slash > 0)
     {
-        Point center = Project(player, 22);
+        Point center = Project(PlayerLocation(), 22);
         float angle = std::atan2(slashDirection.y, slashDirection.x);
 
         for (int i = 0; i < 12; ++i)
@@ -1095,14 +1097,15 @@ void Tutorial::Draw()
             float a = angle - 1.25f + i * .21f, b = a + .21f;
             Point v(std::cos(a), std::sin(a)), w(std::cos(b), std::sin(b));
             r.Triangle(center,
-                       Project(player + v * 1.9f, 22),
-                       Project(player + w * 1.9f, 22),
+                       Project(PlayerLocation() + v * 1.9f, 22),
+                       Project(PlayerLocation() + w * 1.9f, 22),
                        Color(.85f, .92f, .72f, slash * 2));
         }
     }
+}
 
-    // Moving ground mist stays subtle enough to preserve telegraphs and silhouettes.
-
+void Tutorial::DrawMist()
+{
     if (quest < 2)
         for (int i = 0; i < 9; ++i)
         {
@@ -1110,9 +1113,6 @@ void Tutorial::Draw()
             float y = 120.f + std::fmod(i * 137.f, r.Height() * .7f);
             r.Ellipse({x, y}, 180, 26, Color(.55f, .68f, .68f, .035f));
         }
-
-    Hud();
-    r.Flush();
 }
 
 void Tutorial::Hud()
@@ -1155,27 +1155,30 @@ void Tutorial::Hud()
         r.Line(mini(branch.first), mini(branch.second), 2, Color(.44f, .51f, .39f));
 
     if (quest >= 2)
-        r.Line(mini({16, 24}), mini(shrine), 2, Color(.9f, .75f, .39f));
+        r.Line(mini({16, 24}), mini(ShrineLocation()), 2, Color(.9f, .75f, .39f));
 
     for (const auto& resident : residents)
-        r.Ellipse(mini(resident.p), 3, 3, Color(1, .77f, .33f));
-    r.Ellipse(mini(shrine), 4, 4, Color(.4f, .9f, .75f));
+        if (!resident.IsPendingDestroy())
+            r.Ellipse(mini(resident.GetActorLocation()), 3, 3, Color(1, .77f, .33f));
+    if (!shrineActor->IsPendingDestroy())
+        r.Ellipse(mini(ShrineLocation()), 4, 4, Color(.4f, .9f, .75f));
 
     for (const auto& e : enemies)
-        if (e.hp > 0)
+        if (!e.IsPendingDestroy() && e.hp > 0)
             r.Ellipse(mini(e.home), 3, 3, Color(.85f, .34f, .27f));
-    r.Ellipse(mini(player), 4, 4, Color(.92f, .97f, .93f));
+    r.Ellipse(mini(PlayerLocation()), 4, 4, Color(.92f, .97f, .93f));
     r.Text(mx, my + 153, L"솔내골과 안개숲", Color(.77f, .83f, .74f));
     int nearby = NearbyResident();
     std::wstring prompt;
 
     if (nearby >= 0)
         prompt = L"[E] " + residents[nearby].name + L" · 대화";
-    else if (Length(player - shrine) < 3.5f)
+    else if (!shrineActor->IsPendingDestroy() && Length(PlayerLocation() - ShrineLocation()) < 3.5f)
         prompt = quest >= 2 ? L"장승에 온기가 돌아왔습니다" : L"[E] 장승의 봉인 복구";
     else
         for (const auto& animal : animals)
-            if (animal.hp > 0 && Length(player - animal.p) < 3)
+            if (!animal.IsPendingDestroy() && animal.hp > 0 &&
+                Length(PlayerLocation() - animal.GetActorLocation()) < 3)
             {
                 prompt = (animal.kind == 0   ? L"노루"
                           : animal.kind == 1 ? L"산토끼"
@@ -1192,7 +1195,7 @@ void Tutorial::Hud()
 
     if (nearby >= 0 && dialog < 0)
     {
-        Point p = Project(residents[nearby].p, 116);
+        Point p = Project(residents[nearby].GetActorLocation(), 116);
         r.Text(p.x - 45, p.y, residents[nearby].name, Color(1, .83f, .45f));
     }
 
@@ -1280,4 +1283,206 @@ void Tutorial::Hud()
                         : L"[Esc] 계속하기",
                Color(.87f, .94f, .85f));
     }
+}
+
+void Tutorial::ConfigureActors()
+{
+    environmentRoot = SpawnActor<Actor>(Point(), "Environment");
+    characterRoot = SpawnActor<Actor>(Point(), "Characters");
+    effectRoot = SpawnActor<Actor>(Point(), "Effects");
+    interfaceRoot = SpawnActor<Actor>(Point(), "Interface");
+    playerActor->AttachTo(characterRoot);
+    shrineActor->AttachTo(environmentRoot);
+
+    playerActor->SetTickGroup(ActorTickGroup::Player);
+    playerActor->SetTickFunction(
+        [this](float dt)
+        {
+            UpdatePlayer(dt);
+        });
+    playerActor->SetDrawFunction(
+        [this](Renderer&)
+        {
+            DrawCharacter(PlayerLocation(), 0, hitTimer > 0 ? (.5f + .5f * std::sin(clock * 30)) : 0);
+        });
+    playerActor->SetOverlayFunction(
+        [this](Renderer&)
+        {
+            DrawSlash();
+        });
+    shrineActor->SetDrawFunction(
+        [this](Renderer&)
+        {
+            DrawShrine();
+        });
+
+    houses.SetInitializer(
+        [this](Actor& house)
+        {
+            auto* actor = &house;
+            actor->AttachTo(environmentRoot);
+            actor->SetBlocksMovement(true);
+            actor->SetDrawFunction(
+                [this, actor](Renderer&)
+                {
+                    House(actor->GetActorLocation());
+                });
+        });
+    residents.SetInitializer(
+        [this](Resident& resident)
+        {
+            auto* actor = &resident;
+            actor->AttachTo(characterRoot);
+            actor->SetDrawFunction(
+                [this, actor](Renderer&)
+                {
+                    DrawResident(*actor);
+                });
+        });
+    props.SetInitializer(
+        [this](Prop& prop)
+        {
+            auto* actor = &prop;
+            actor->AttachTo(environmentRoot);
+            actor->SetDrawFunction(
+                [this, actor](Renderer&)
+                {
+                    Tree(*actor);
+                });
+        });
+    animals.SetInitializer(
+        [this](Animal& animal)
+        {
+            auto* actor = &animal;
+            actor->AttachTo(characterRoot);
+            actor->wanderIndex = animals.size() - 1;
+            actor->SetTickGroup(ActorTickGroup::Wildlife);
+            actor->SetTickFunction(
+                [this, actor](float dt)
+                {
+                    UpdateAnimal(*actor, dt);
+                });
+            actor->SetDrawFunction(
+                [this, actor](Renderer&)
+                {
+                    Wildlife(*actor);
+                });
+        });
+    enemies.SetInitializer(
+        [this](Enemy& enemy)
+        {
+            auto* actor = &enemy;
+            actor->AttachTo(characterRoot);
+            actor->SetTickGroup(ActorTickGroup::Enemy);
+            actor->SetTickFunction(
+                [this, actor](float dt)
+                {
+                    UpdateEnemy(*actor, dt);
+                });
+            actor->SetDrawFunction(
+                [this, actor](Renderer&)
+                {
+                    DrawEnemy(*actor);
+                });
+            actor->SetGroundFunction(
+                [this, actor](Renderer&)
+                {
+                    DrawEnemyGround(*actor);
+                });
+        });
+    shots.SetInitializer(
+        [this](Shot& shot)
+        {
+            auto* actor = &shot;
+            actor->AttachTo(effectRoot);
+            actor->SetTickGroup(ActorTickGroup::Projectile);
+            actor->layer = ActorLayer::Effects;
+            actor->SetTickFunction(
+                [this, actor](float dt)
+                {
+                    UpdateShot(*actor, dt);
+                });
+            actor->SetDrawFunction(
+                [this, actor](Renderer&)
+                {
+                    DrawShot(*actor);
+                });
+        });
+
+    auto terrain = SpawnActor<Actor>(Point(100, 100), "Terrain");
+    terrain->layer = ActorLayer::Terrain;
+    terrain->alwaysVisible = true;
+    terrain->SetDrawFunction(
+        [this](Renderer&)
+        {
+            DrawTerrain();
+        });
+
+    auto mist = SpawnActor<Actor>(Point(), "Mist");
+    mist->AttachTo(interfaceRoot);
+    mist->layer = ActorLayer::Screen;
+    mist->SetDrawFunction(
+        [this](Renderer&)
+        {
+            DrawMist();
+        });
+
+    auto hud = SpawnActor<Actor>(Point(), "TutorialHud");
+    hud->AttachTo(interfaceRoot);
+    hud->layer = ActorLayer::Hud;
+    hud->SetDrawFunction(
+        [this](Renderer&)
+        {
+            Hud();
+        });
+}
+
+void Tutorial::CreateRouteActors()
+{
+    for (size_t i = 1; i < road.size(); ++i)
+    {
+        Point delta = road[i] - road[i - 1];
+        int count = int(Length(delta) / 5);
+        for (int j = 0; j <= count; ++j)
+        {
+            Point location = road[i - 1] + delta * (float(j) / std::max(1, count)) + Point(0, 2.1f);
+            auto lantern = SpawnActor<Actor>(location, "Lantern");
+            lantern->AttachTo(environmentRoot);
+            auto* actor = lantern.get();
+            lantern->SetGroundFunction(
+                [this, actor](Renderer&)
+                {
+                    Point p = Project(actor->GetActorLocation());
+                    for (int k = 4; k > 0; --k)
+                        r.Ellipse(p, k * 14.f, k * 7.f, Color(.91f, .57f, .2f, .018f));
+                });
+            lantern->SetDrawFunction(
+                [this, actor](Renderer&)
+                {
+                    Point p = Project(actor->GetActorLocation());
+                    r.Rect(p.x - 2, p.y - 15, 4, 15, Color(.2f, .18f, .13f));
+                    r.Rect(p.x - 4, p.y - 20, 8, 7, Color(.92f, .67f, .31f));
+                });
+        }
+    }
+
+    auto gate = SpawnActor<Actor>(Point(23, 31), "Gate");
+    gate->AttachTo(environmentRoot);
+    auto* actor = gate.get();
+    gate->SetDrawFunction(
+        [this, actor](Renderer&)
+        {
+            if (quest >= 2)
+                return;
+            Point p = Project(actor->GetActorLocation());
+            r.Line(p + Point(-60, -26), p + Point(60, 26), 6, Color(.48f, .3f, .22f));
+            r.Line(p + Point(-60, -8), p + Point(60, 44), 5, Color(.36f, .24f, .18f));
+        });
+}
+
+void Tutorial::Move(Actor& actor, Point delta)
+{
+    Point location = actor.GetActorLocation();
+    Move(location, delta);
+    actor.SetActorLocation(location);
 }

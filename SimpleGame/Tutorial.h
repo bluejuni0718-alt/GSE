@@ -10,6 +10,11 @@ class Tutorial : public Scene
 public:
     explicit Tutorial(Renderer& renderer);
 
+    ~Tutorial() override
+    {
+        ShutdownActors();
+    }
+
     void Update(float dt) override;
     void Draw() override;
 
@@ -18,57 +23,96 @@ public:
     void ClearInput() override;
 
 private:
-    struct Enemy
+    struct Enemy : Actor
     {
-        Point p, home, aim;
+        Point home, aim;
         int kind;
         float hp, maxHp, cooldown = 1, windup = 0, flash = 0;
 
-        Enemy(Point pos, int type, float health) : p(pos), home(pos), kind(type), hp(health), maxHp(health)
+        Enemy(Point pos, int type, float health)
+            : Actor(pos, "Enemy"), home(pos), kind(type), hp(health), maxHp(health)
         {
+        }
+
+        bool IsVisible() const override
+        {
+            return Actor::IsVisible() && hp > 0;
         }
     };
 
-    struct Shot
+    struct Shot : Actor
     {
-        Point p, velocity;
+        Shot(Point location, Point speed, float duration, bool enemy)
+            : Actor(location, "Projectile"), velocity(speed), life(duration), hostile(enemy)
+        {
+        }
+
+        Point velocity;
         float life;
         bool hostile;
     };
 
-    struct Prop
+    struct Prop : Actor
     {
-        Point p;
+        Prop(Point location, int type, float scale) : Actor(location, "Prop"), kind(type), size(scale)
+        {
+        }
+
         int kind;
         float size;
     };
 
-    struct Resident
+    struct Resident : Actor
     {
-        Point p;
+        Resident(Point location, int appearance, std::wstring title, std::wstring speech)
+            : Actor(location, "Resident"), style(appearance), name(std::move(title)), line(std::move(speech))
+        {
+        }
+
         int style;
         std::wstring name, line;
     };
 
-    struct Animal
+    struct Animal : Actor
     {
-        Point p, home, direction;
+        Animal(Point location, Point habitat, Point heading, int type)
+            : Actor(location, "Wildlife"), home(habitat), direction(heading), kind(type)
+        {
+        }
+
+        Point home, direction;
         int kind;
+        size_t wanderIndex = 0;
         float phase = 0, fear = 0, hp = 60;
     };
 
+    int terrainPathState = -1;
     Renderer& r;
-    Point player, camera, facing = Point(1, 0), dashDirection, mouse;
-    const Point npc = Point(18, 24), shrine = Point(176, 176);
+    std::shared_ptr<Actor> playerActor;
+    std::shared_ptr<Actor> shrineActor;
+    std::shared_ptr<Actor> environmentRoot, characterRoot, effectRoot, interfaceRoot;
+
+    Point PlayerLocation() const
+    {
+        return playerActor->GetActorLocation();
+    }
+
+    Point ShrineLocation() const
+    {
+        return shrineActor->GetActorLocation();
+    }
+
+    Point camera, facing = Point(1, 0), dashDirection, mouse;
+    const Point npc = Point(18, 24);
 
     std::vector<Point> road;
     std::vector<std::pair<Point, Point>> branches;
-    std::vector<Point> houses;
-    std::vector<Resident> residents;
-    std::vector<Animal> animals;
-    std::vector<Enemy> enemies;
-    std::vector<Shot> shots;
-    std::vector<Prop> props;
+    ActorList<Actor> houses{*this};
+    ActorList<Resident> residents{*this};
+    ActorList<Animal> animals{*this};
+    ActorList<Enemy> enemies{*this};
+    ActorList<Shot> shots{*this};
+    ActorList<Prop> props{*this};
 
     bool keys[256] = {};
     bool paused = false, dead = false, complete = false, moving = false, herbalGift = false;
@@ -80,6 +124,21 @@ private:
     Point slashDirection;
     std::wstring notice;
 
+    void ConfigureActors();
+    void CreateRouteActors();
+    void UpdatePlayer(float dt);
+    void UpdateAnimal(Animal& animal, float dt);
+    void UpdateEnemy(Enemy& enemy, float dt);
+    void UpdateShot(Shot& shot, float dt);
+    void DrawTerrain();
+    void DrawResident(const Resident& resident);
+    void DrawEnemy(const Enemy& enemy);
+    void DrawEnemyGround(const Enemy& enemy);
+    void DrawShot(const Shot& shot);
+    void DrawShrine();
+    void DrawSlash();
+    void DrawMist();
+
     void Reset();
     void Interact();
     int NearbyResident() const;
@@ -90,6 +149,7 @@ private:
     void Tell(const std::wstring& text);
 
     void Move(Point& p, Point delta);
+    void Move(Actor& actor, Point delta);
     bool Walkable(Point p) const;
     bool GroundPassable(Point p) const;
     bool Path(Point p, bool shortcut) const;
@@ -99,7 +159,7 @@ private:
     Point Aim() const;
 
     void GroundDiamond(Point p, float radius, Color color);
-    void Actor(Point p, int kind, float flash = 0);
+    void DrawCharacter(Point p, int kind, float flash = 0);
     void Wildlife(const Animal& animal);
     void Tree(const Prop& prop);
     void House(Point p);

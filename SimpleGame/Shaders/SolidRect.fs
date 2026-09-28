@@ -2,7 +2,8 @@
 in vec4 v_Color;
 in vec2 v_UV;
 flat in float v_Material;
-uniform sampler2D u_Texture;
+flat in int v_TextureSlot;
+uniform sampler2D u_Textures[4];
 uniform float u_Time;
 layout(location = 0) out vec4 FragColor;
 
@@ -58,5 +59,15 @@ void main()
         uv = vec2((v_Material + tile.x) / 6.0, tile.y);
     }
 
-    FragColor = texture(u_Texture, uv) * v_Color;
+    // Constant sampler indices are portable in GLSL 3.30. Preserve submission order.
+    vec4 sampled;
+    if (v_TextureSlot == 0)
+        sampled = texture(u_Textures[0], uv);
+    else if (v_TextureSlot == 1)
+        sampled = texture(u_Textures[1], uv);
+    else if (v_TextureSlot == 2)
+        sampled = texture(u_Textures[2], uv);
+    else
+        sampled = texture(u_Textures[3], uv);
+    FragColor = sampled * v_Color;
 }

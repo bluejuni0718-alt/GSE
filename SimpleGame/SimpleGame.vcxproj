@@ -70,6 +70,12 @@
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(LocalAppData)' != ''">
+    <!-- Isolate intermediates from synced files and other checkouts of this project. -->
+    <BuildCheckoutId>$([MSBuild]::StableStringHash('$(MSBuildProjectFullPath)'))</BuildCheckoutId>
+    <IntDir>$(LocalAppData)\SimpleGame\Build\$(BuildCheckoutId)\$(VisualStudioVersion)\$(PlatformToolset)\$(Platform)\$(Configuration)\obj\</IntDir>
+    <TLogLocation>$(IntDir)$(ProjectName).tlog\</TLogLocation>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <LinkIncremental>true</LinkIncremental>
     <ExecutablePath>$(ExecutablePath)</ExecutablePath>
@@ -162,6 +168,8 @@
     <ClInclude Include="Renderer.h" />
     <ClInclude Include="Tutorial.h" />
     <ClInclude Include="Scene.h" />
+    <ClInclude Include="Actor.h" />
+    <ClInclude Include="Profiler.h" />
     <ClInclude Include="LevelOne.h" />
     <ClInclude Include="AssetCache.h" />
     <ClInclude Include="stdafx.h" />
@@ -171,6 +179,8 @@
     <ClCompile Include="Renderer.cpp" />
     <ClCompile Include="Tutorial.cpp" />
     <ClCompile Include="LevelOne.cpp" />
+    <ClCompile Include="Scene.cpp" />
+    <ClCompile Include="Actor.cpp" />
     <ClCompile Include="AssetCache.cpp" />
     <ClCompile Include="SimpleGame.cpp" />
     <ClCompile Include="stdafx.cpp">

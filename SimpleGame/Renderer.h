@@ -7,6 +7,9 @@
 #include <vector>
 #include <string>
 #include <map>
+#include <cstdint>
+#include <array>
+#include <functional>
 
 struct Point
 {
@@ -68,6 +71,18 @@ public:
     void Resize(int width, int height);
     void Begin(Color background, float time = 0);
     void Flush();
+    void BeginGpuProfile();
+    void EndGpuProfile();
+
+    // Builder emits fixed projected coordinates, independent of camera/viewport.
+    void DrawCachedGeometry(int key, Point offset, const std::function<void()>& builder);
+    void InvalidateCachedGeometry(int key);
+    void ClearCachedGeometry();
+
+    std::uint64_t GetFrameDrawCalls() const
+    {
+        return frameDrawCalls;
+    }
 
     void Triangle(Point a, Point b, Point c, Color color);
     void Quad(Point a, Point b, Point c, Point d, Color color);
@@ -118,14 +133,36 @@ public:
 private:
     struct Vertex
     {
-        float x, y, r, g, b, a, u, v, material;
+        float x, y, r, g, b, a, u, v, material, textureSlot;
     };
 
     struct Label
     {
         GLuint texture;
         int width, height;
+        std::uint64_t lastUse;
     };
+
+    struct StaticBatch
+    {
+        GLuint vao = 0, buffer = 0;
+        GLsizei count = 0;
+        std::array<GLuint, 4> textures{};
+        int textureCount = 0;
+    };
+
+    std::map<int, std::vector<StaticBatch>> geometryCache;
+    std::vector<StaticBatch>* recordingGeometry = nullptr;
+    std::array<GLuint, 4> batchTextures{};
+    int textureCount = 0, activeSlot = 0;
+    std::uint64_t textUseSerial = 0;
+    std::array<GLuint, 4> gpuQueries{};
+    std::array<bool, 4> gpuPending{};
+    int activeQuery = -1;
+    GLint offsetUniform = -1;
+
+    void ConfigureVertexArray(GLuint array, GLuint buffer);
+    void BindBatchTextures(const std::array<GLuint, 4>& textures, int count);
 
     std::vector<Vertex> vertices;
     std::map<std::pair<std::wstring, bool>, Label> labels;
@@ -134,6 +171,7 @@ private:
            activeTexture = 0;
     GLint viewport = -1, timeUniform = -1;
     float elapsedTime = 0;
+    std::uint64_t frameDrawCalls = 0;
     int width = 1, height = 1;
 
     void UseTexture(GLuint texture);

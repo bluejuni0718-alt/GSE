@@ -29,6 +29,8 @@
     </ClInclude>
     <ClInclude Include="Tutorial.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Scene.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="Actor.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="Profiler.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="LevelOne.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="AssetCache.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Renderer.h">
@@ -44,6 +46,8 @@
     </ClCompile>
     <ClCompile Include="Tutorial.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="LevelOne.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="Scene.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="Actor.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="AssetCache.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Renderer.cpp">
       <Filter>소스 파일</Filter>

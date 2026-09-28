@@ -16,12 +16,20 @@ but WITHOUT ANY WARRANTY.
 #include <iostream>
 #include <chrono>
 #include <algorithm>
+#include <iomanip>
+#include <sstream>
+#include <cmath>
+#include "Profiler.h"
 
 namespace
 {
     Renderer* renderer = nullptr;
     Scene* game = nullptr;
     std::chrono::steady_clock::time_point lastTick;
+
+    Profiler::Clock::time_point nextTick;
+    const auto framePeriod =
+        std::chrono::duration_cast<Profiler::Clock::duration>(std::chrono::duration<double>(1.0 / 60.0));
 
     void Close()
     {
@@ -36,8 +44,18 @@ namespace
     {
         if (game)
         {
-            game->Draw();
-            glutSwapBuffers();
+            renderer->BeginGpuProfile();
+            {
+                ProfileScope scope(ProfileMetric::DrawCpuMs);
+                game->Draw();
+            }
+            renderer->EndGpuProfile();
+            {
+                ProfileScope scope(ProfileMetric::SwapMs);
+                glutSwapBuffers();
+            }
+            Profiler::Get().SetViewport(renderer->Width(), renderer->Height());
+            Profiler::Get().FinishFrame(renderer->GetFrameDrawCalls());
         }
     }
 
@@ -93,9 +111,22 @@ namespace
         lastTick = now;
 
         // Limit debugger/resume jumps; the simulation uses seconds, not frame counts.
-        game->Update(std::min(dt, .05f));
+        Profiler::Get().Record(
+            ProfileMetric::TimerLateMs,
+            std::max(0.0, std::chrono::duration<double, std::milli>(now - nextTick).count()));
+        Profiler::Get().Record(ProfileMetric::ClampedMs, std::max(0.f, dt - .05f) * 1000);
+        {
+            ProfileScope scope(ProfileMetric::UpdateMs);
+            game->Update(std::min(dt, .05f));
+        }
         glutPostRedisplay();
-        glutTimerFunc(16, Tick, 0);
+        nextTick += framePeriod;
+        const auto scheduledAt = Profiler::Clock::now();
+        // Rebase an overrun rather than waiting a whole extra period or running catch-up updates.
+        if (nextTick <= scheduledAt)
+            nextTick = scheduledAt;
+        const auto waitMs = std::chrono::duration<double, std::milli>(nextTick - scheduledAt).count();
+        glutTimerFunc(static_cast<unsigned>(std::max(1.0, std::ceil(waitMs))), Tick, 0);
     }
 }
 
@@ -137,6 +168,23 @@ int main(int argc, char** argv)
         return 1;
     }
 
+    wchar_t localData[32768] = {};
+    const DWORD pathLength = GetEnvironmentVariableW(L"LOCALAPPDATA", localData, 32768);
+    if (pathLength > 0 && pathLength < 32768)
+    {
+        std::wstring directory = std::wstring(localData) + L"\\SimpleGame";
+        CreateDirectoryW(directory.c_str(), nullptr);
+        directory += L"\\Profiling";
+        CreateDirectoryW(directory.c_str(), nullptr);
+        directory += L"\\";
+        const auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(
+                               std::chrono::system_clock::now().time_since_epoch())
+                               .count();
+        const std::string session = std::to_string(stamp) + "-" + std::to_string(GetCurrentProcessId());
+        Profiler::Get().StartSession(
+            session, directory, reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
+    }
+
     if (tutorialMode)
         game = new Tutorial(*renderer);
     else
@@ -152,7 +200,9 @@ int main(int argc, char** argv)
     glutEntryFunc(Entry);
     glutCloseFunc(Close);
     lastTick = std::chrono::steady_clock::now();
-    glutTimerFunc(16, Tick, 0);
+    Profiler::Get().SetScene(tutorialMode ? "tutorial" : "level_one");
+    nextTick = lastTick + framePeriod;
+    glutTimerFunc(17, Tick, 0);
     glutMainLoop();
     return 0;
 }

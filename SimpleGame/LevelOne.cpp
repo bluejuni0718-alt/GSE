@@ -1,5 +1,6 @@
 ﻿#include "stdafx.h"
 #include "LevelOne.h"
+#include "Profiler.h"
 
 #include <algorithm>
 #include <cmath>
@@ -36,14 +37,18 @@ namespace
     }
 }
 
-LevelOne::LevelOne(Renderer& target) : renderer(target)
+LevelOne::LevelOne(Renderer& target)
+    : renderer(target), playerActor(SpawnActor<Actor>(Point(100, 100), "Player"))
 {
+    ConfigureActors();
     auto seed = static_cast<unsigned>(std::chrono::high_resolution_clock::now().time_since_epoch().count());
     random.seed(seed);
-    player = camera = camp;
-    mouse = Project(player, 22);
+    playerActor->SetActorLocation(camp);
+    camera = camp;
+    mouse = Project(PlayerLocation(), 22);
     GenerateMap();
     SpawnMonsters();
+    BeginActors();
     Tell(L"제1지역 · 안개 사냥터. 요괴를 사냥하고 [E]로 전리품을 획득하세요. [C] 능력치");
 }
 
@@ -54,13 +59,20 @@ bool LevelOne::IsOpen(int x, int y) const
 
 void LevelOne::BuildNavigation(Point origin)
 {
+    ProfileScope scope(ProfileMetric::NavigationMs);
+    Profiler::Get().Record(ProfileMetric::NavigationRebuilds);
     navigation.assign(MapCells, -1);
     int ox = int(std::floor(origin.x + .5f)), oy = int(std::floor(origin.y + .5f));
+
+    navigationOriginX = ox;
+    navigationOriginY = oy;
+    navigationDirty = false;
 
     if (!IsOpen(ox, oy))
         return;
 
     std::queue<int> pending;
+    std::uint64_t visited = 0;
     navigation[oy * MapSize + ox] = 0;
     pending.push(oy * MapSize + ox);
     const int dx[] = {1, -1, 0, 0}, dy[] = {0, 0, 1, -1};
@@ -69,6 +81,7 @@ void LevelOne::BuildNavigation(Point origin)
     {
         int current = pending.front();
         pending.pop();
+        ++visited;
         int x = current % MapSize, y = current / MapSize;
 
         for (int i = 0; i < 4; ++i)
@@ -82,10 +95,13 @@ void LevelOne::BuildNavigation(Point origin)
             pending.push(ny * MapSize + nx);
         }
     }
+    Profiler::Get().Record(ProfileMetric::NavigationVisited, double(visited));
 }
 
 void LevelOne::GenerateMap()
 {
+    renderer.ClearCachedGeometry();
+    observedObstacleRevision = 0;
     tiles.assign(MapCells, {});
     float riverPhase = float(random() % 1000) / 100.f;
 
@@ -159,6 +175,9 @@ void LevelOne::GenerateMap()
     }
 
     pathTimer = 0;
+    navigationDirty = true;
+    CreateScenery();
+    CollectDestroyedActors();
 }
 
 void LevelOne::SpawnMonsters()
@@ -200,13 +219,11 @@ void LevelOne::SpawnMonsters()
             if (crowded)
                 continue;
 
-            Monster monster;
-            monster.position = monster.home = position;
+            Monster& monster = monsters.emplace_back(position);
             monster.kind = int(random() % 3);
             monster.maximumHealth = monster.health = monster.kind == 2   ? 150.f
                                                      : monster.kind == 1 ? 75.f
                                                                          : 95.f;
-            monsters.push_back(monster);
 
             if (++count >= limit)
                 break;
@@ -263,7 +280,7 @@ bool LevelOne::Visible(Point p, float margin) const
 
 Point LevelOne::Aim() const
 {
-    Point delta = mouse - Project(player, 22);
+    Point delta = mouse - Project(PlayerLocation(), 22);
 
     if (Distance(delta) < 4)
         return facing;
@@ -274,6 +291,8 @@ Point LevelOne::Aim() const
 Point LevelOne::Pursuit(Point p) const
 {
     int x = int(std::floor(p.x + .5f)), y = int(std::floor(p.y + .5f));
+    if (!IsOpen(x, y) || navigation[y * MapSize + x] < 0)
+        return {};
     int best = navigation[y * MapSize + x];
     Point target = p;
     const int dx[] = {1, -1, 0, 0}, dy[] = {0, 0, 1, -1};
@@ -336,7 +355,7 @@ void LevelOne::GainExperience(unsigned amount)
 
 void LevelOne::DamageMonster(Monster& monster, float damage)
 {
-    if (monster.health <= 0 || monster.rewarded)
+    if (monster.IsPendingDestroy() || monster.health <= 0 || monster.rewarded)
         return;
 
     monster.health = std::max(0.f, monster.health - damage);
@@ -351,14 +370,17 @@ void LevelOne::DamageMonster(Monster& monster, float damage)
     GainExperience(monster.kind == 2 ? 60 : monster.kind == 1 ? 45 : 35);
 
     if (drops.size() >= 128)
-        drops.erase(drops.begin());
+    {
+        drops[0].Destroy();
+        drops.RemoveDestroyed();
+    }
 
-    drops.push_back({monster.position, int(random() % 3), int(random() % 3) + 1, 120});
+    drops.emplace_back(monster.GetActorLocation(), int(random() % 3), int(random() % 3) + 1, 120.f);
 }
 
 void LevelOne::DamagePlayer(float damage)
 {
-    if (dead || invincible > 0 || dodgeTime > 0 || Distance(player - camp) < 5)
+    if (dead || invincible > 0 || dodgeTime > 0 || Distance(PlayerLocation() - camp) < 5)
         return;
 
     health = std::max(0.f, health - std::max(1.f, damage - stats.defense));
@@ -382,11 +404,11 @@ void LevelOne::Attack()
 
     for (auto& monster : monsters)
     {
-        Point delta = monster.position - player;
+        Point delta = monster.GetActorLocation() - PlayerLocation();
         bool clear = true;
 
         for (int i = 1; i <= 8; ++i)
-            if (!CanStand(player + delta * (i / 8.f)))
+            if (!CanStand(PlayerLocation() + delta * (i / 8.f)))
                 clear = false;
 
         if (Distance(delta) < 2.2f && Dot(Normalize(delta), facing) > .05f && clear)
@@ -400,13 +422,13 @@ void LevelOne::Cast()
         return;
 
     facing = Aim();
-    projectiles.push_back({player, facing * 10, 1.5f, false});
+    projectiles.emplace_back(PlayerLocation(), facing * 10, 1.5f, false);
     spellCooldown = 2.4f;
 }
 
 void LevelOne::Interact()
 {
-    if (Distance(player - camp) < 4)
+    if (Distance(PlayerLocation() - camp) < 4)
     {
         health = stats.maximumHealth;
         potions = std::max(potions, 3);
@@ -418,14 +440,15 @@ void LevelOne::Interact()
 
     for (auto& drop : drops)
     {
-        if (drop.remaining <= 0 || Distance(drop.position - player) > 2)
+        if (drop.IsPendingDestroy() || drop.remaining <= 0 ||
+            Distance(drop.GetActorLocation() - PlayerLocation()) > 2)
             continue;
 
         bool clear = true;
-        Point delta = drop.position - player;
+        Point delta = drop.GetActorLocation() - PlayerLocation();
 
         for (int i = 1; i <= 6; ++i)
-            if (!CanStand(player + delta * (i / 6.f)))
+            if (!CanStand(PlayerLocation() + delta * (i / 6.f)))
                 clear = false;
 
         if (!clear)
@@ -439,6 +462,7 @@ void LevelOne::Interact()
             herbs += drop.amount;
 
         drop.remaining = 0;
+        drop.Destroy();
         collected = true;
     }
 
@@ -499,7 +523,8 @@ void LevelOne::Key(unsigned char raw, bool down)
         else
             Tell(L"야영지에서 회복했습니다. 경험치와 아이템은 유지됩니다.");
 
-        player = camera = camp;
+        playerActor->SetActorLocation(camp);
+        camera = camp;
         health = stats.maximumHealth;
         potions = std::max(potions, 3);
         dead = false;
@@ -507,6 +532,7 @@ void LevelOne::Key(unsigned char raw, bool down)
         dodgeTime = 0;
         invincible = 2;
         pathTimer = 0;
+        navigationDirty = true;
         ClearInput();
         return;
     }
@@ -554,7 +580,21 @@ void LevelOne::Update(float dt)
     if (paused || dead || panel || regeneratePrompt)
         return;
 
+    SynchronizeObstacles();
     clock += dt;
+    noticeTime = std::max(0.f, noticeTime - dt);
+    TickActors(dt);
+    monsters.RemoveDestroyed();
+    projectiles.RemoveDestroyed();
+    drops.RemoveDestroyed();
+    scenery.RemoveDestroyed();
+}
+
+void LevelOne::UpdatePlayer(float dt)
+{
+    if (paused || dead || panel || regeneratePrompt)
+        return;
+
     auto decay = [dt](float& value)
     {
         value = std::max(0.f, value - dt);
@@ -564,365 +604,343 @@ void LevelOne::Update(float dt)
     decay(dodgeCooldown);
     decay(invincible);
     decay(slashTime);
-    decay(noticeTime);
     decay(pathTimer);
 
-    Point previous = player;
+    Point previous = PlayerLocation();
     Point input(float(keys['d']) - float(keys['a']), float(keys['s']) - float(keys['w']));
 
     if (dodgeTime > 0)
     {
-        Move(player, dodgeDirection * (11 * dt));
+        Move(*playerActor, dodgeDirection * (11 * dt));
         decay(dodgeTime);
     }
     else if (Distance(input) > .1f)
     {
         facing = Normalize({input.x + 2 * input.y, 2 * input.y - input.x});
-        Move(player, facing * (3.8f * dt));
+        Move(*playerActor, facing * (3.8f * dt));
     }
 
-    float traveled = Distance(player - previous);
+    float traveled = Distance(PlayerLocation() - previous);
     moving = traveled > .0001f;
     walkPhase += traveled * 3;
-    camera = camera + (player - camera) * (1 - std::exp(-9 * dt));
+    camera = camera + (PlayerLocation() - camera) * (1 - std::exp(-9 * dt));
 
-    if (pathTimer <= 0)
+    const Point location = PlayerLocation();
+    const int tileX = int(std::floor(location.x + .5f));
+    const int tileY = int(std::floor(location.y + .5f));
+    if (navigationDirty || (pathTimer <= 0 && (tileX != navigationOriginX || tileY != navigationOriginY)))
     {
-        BuildNavigation(player);
+        BuildNavigation(PlayerLocation());
         pathTimer = .3f;
     }
+}
 
-    for (auto& monster : monsters)
+void LevelOne::UpdateMonster(Monster& monster, float dt)
+{
+    auto decay = [dt](float& value)
     {
-        if (monster.health <= 0)
+        value = std::max(0.f, value - dt);
+    };
+
+    if (monster.health <= 0)
+    {
+        decay(monster.respawn);
+
+        if (monster.respawn <= 0 && Distance(PlayerLocation() - monster.home) > 5)
         {
-            decay(monster.respawn);
-
-            if (monster.respawn <= 0 && Distance(player - monster.home) > 5)
-            {
-                monster.position = monster.home;
-                monster.health = monster.maximumHealth;
-                monster.rewarded = false;
-                monster.cooldown = 2;
-                monster.windup = monster.flash = 0;
-            }
-
-            continue;
+            monster.SetActorLocation(monster.home);
+            monster.health = monster.maximumHealth;
+            monster.rewarded = false;
+            monster.cooldown = 2;
+            monster.windup = monster.flash = 0;
         }
 
-        decay(monster.flash);
-        decay(monster.cooldown);
-        float distance = Distance(player - monster.position);
-
-        if (monster.windup > 0)
-        {
-            monster.windup -= dt;
-
-            if (monster.windup <= 0)
-            {
-                if (monster.kind == 1)
-                    projectiles.push_back({monster.position, monster.aim * 5.5f, 2.6f, true});
-                else if (distance < 2.1f && Dot(Normalize(player - monster.position), monster.aim) > .05f)
-                {
-                    // The player may have moved behind cover during the windup.
-                    bool clear = true;
-                    Point delta = player - monster.position;
-
-                    for (int i = 1; i <= 8; ++i)
-                        if (!CanStand(monster.position + delta * (i / 8.f)))
-                            clear = false;
-
-                    if (clear)
-                        DamagePlayer(monster.kind == 2 ? 23.f : 15.f);
-                }
-
-                monster.cooldown = monster.kind == 2 ? 1.5f : 1.9f;
-            }
-
-            continue;
-        }
-
-        if (distance > 11 || Distance(player - camp) < 6)
-            continue;
-
-        float range = monster.kind == 1 ? 5.f : 1.5f;
-        Point delta = player - monster.position;
-        bool clear = true;
-
-        for (int i = 1; i <= 12; ++i)
-            if (!CanStand(monster.position + delta * (i / 12.f)))
-                clear = false;
-
-        if (distance > range || !clear)
-        {
-            Point direction = Pursuit(monster.position);
-
-            if (Distance(direction) > .01f)
-            {
-                float speed = monster.kind == 2 ? 2.f : 2.5f;
-                Move(monster.position, Normalize(direction) * std::min(speed * dt, Distance(direction)));
-                monster.aim = Normalize(direction);
-            }
-        }
-        else if (monster.cooldown <= 0)
-        {
-            monster.windup = monster.kind == 2 ? 1.f : .75f;
-            monster.aim = Normalize(delta);
-        }
+        return;
     }
 
-    for (auto& projectile : projectiles)
+    decay(monster.flash);
+    decay(monster.cooldown);
+    float distance = Distance(PlayerLocation() - monster.GetActorLocation());
+
+    if (monster.windup > 0)
     {
-        projectile.remaining -= dt;
-        int steps = std::max(1, int(Distance(projectile.velocity) * dt / .1f) + 1);
+        monster.windup -= dt;
 
-        for (int step = 0; step < steps && projectile.remaining > 0; ++step)
+        if (monster.windup <= 0)
         {
-            projectile.position = projectile.position + projectile.velocity * (dt / steps);
-
-            if (!CanStand(projectile.position))
+            if (monster.kind == 1)
+                projectiles.emplace_back(monster.GetActorLocation(), monster.aim * 5.5f, 2.6f, true);
+            else if (distance < 2.1f &&
+                     Dot(Normalize(PlayerLocation() - monster.GetActorLocation()), monster.aim) > .05f)
             {
+                // The player may have moved behind cover during the windup.
+                bool clear = true;
+                Point delta = PlayerLocation() - monster.GetActorLocation();
+
+                for (int i = 1; i <= 8; ++i)
+                    if (!CanStand(monster.GetActorLocation() + delta * (i / 8.f)))
+                        clear = false;
+
+                if (clear)
+                    DamagePlayer(monster.kind == 2 ? 23.f : 15.f);
+            }
+
+            monster.cooldown = monster.kind == 2 ? 1.5f : 1.9f;
+        }
+
+        return;
+    }
+
+    if (distance > 11 || Distance(PlayerLocation() - camp) < 6)
+        return;
+
+    float range = monster.kind == 1 ? 5.f : 1.5f;
+    Point delta = PlayerLocation() - monster.GetActorLocation();
+    bool clear = true;
+
+    for (int i = 1; i <= 12; ++i)
+        if (!CanStand(monster.GetActorLocation() + delta * (i / 12.f)))
+            clear = false;
+
+    if (distance > range || !clear)
+    {
+        Point direction = Pursuit(monster.GetActorLocation());
+
+        if (Distance(direction) > .01f)
+        {
+            float speed = monster.kind == 2 ? 2.f : 2.5f;
+            Move(monster, Normalize(direction) * std::min(speed * dt, Distance(direction)));
+            monster.aim = Normalize(direction);
+        }
+    }
+    else if (monster.cooldown <= 0)
+    {
+        monster.windup = monster.kind == 2 ? 1.f : .75f;
+        monster.aim = Normalize(delta);
+    }
+}
+
+void LevelOne::UpdateProjectile(Projectile& projectile, float dt)
+{
+    projectile.remaining -= dt;
+    int steps = std::max(1, int(Distance(projectile.velocity) * dt / .1f) + 1);
+
+    for (int step = 0; step < steps && projectile.remaining > 0; ++step)
+    {
+        projectile.SetActorLocation(projectile.GetActorLocation() + projectile.velocity * (dt / steps));
+
+        if (!CanStand(projectile.GetActorLocation()))
+        {
+            projectile.remaining = 0;
+            break;
+        }
+
+        if (projectile.hostile)
+        {
+            if (Distance(projectile.GetActorLocation() - PlayerLocation()) < .5f)
+            {
+                DamagePlayer(13);
                 projectile.remaining = 0;
-                break;
             }
-
-            if (projectile.hostile)
+        }
+        else
+        {
+            for (auto& monster : monsters)
             {
-                if (Distance(projectile.position - player) < .5f)
+                if (!monster.IsPendingDestroy() && monster.health > 0 &&
+                    Distance(projectile.GetActorLocation() - monster.GetActorLocation()) < .65f)
                 {
-                    DamagePlayer(13);
+                    DamageMonster(monster, stats.spell);
                     projectile.remaining = 0;
-                }
-            }
-            else
-            {
-                for (auto& monster : monsters)
-                {
-                    if (monster.health > 0 && Distance(projectile.position - monster.position) < .65f)
-                    {
-                        DamageMonster(monster, stats.spell);
-                        projectile.remaining = 0;
-                        break;
-                    }
+                    break;
                 }
             }
         }
     }
 
-    projectiles.erase(std::remove_if(projectiles.begin(),
-                                     projectiles.end(),
-                                     [](const Projectile& p)
-                                     {
-                                         return p.remaining <= 0;
-                                     }),
-                      projectiles.end());
-
-    for (auto& drop : drops)
-        drop.remaining -= dt;
-
-    drops.erase(std::remove_if(drops.begin(),
-                               drops.end(),
-                               [](const Drop& d)
-                               {
-                                   return d.remaining <= 0;
-                               }),
-                drops.end());
+    if (projectile.remaining <= 0)
+        projectile.Destroy();
 }
 
 void LevelOne::DrawWorld()
 {
-    float span = renderer.Width() / 72.f + renderer.Height() / 36.f + 7;
-    int xmin = std::max(0, int(camera.x - span)), xmax = std::min(MapSize - 1, int(camera.x + span));
-    int ymin = std::max(0, int(camera.y - span)), ymax = std::min(MapSize - 1, int(camera.y + span));
-    std::vector<Point> water;
-
-    for (int y = ymin; y <= ymax; ++y)
+    constexpr int chunkSize = 32;
+    constexpr int chunkColumns = (MapSize + chunkSize - 1) / chunkSize;
+    const Point offset = Project(Point());
+    const auto projectFixed = [](Point p)
     {
-        for (int x = xmin; x <= xmax; ++x)
-        {
-            Point position{float(x), float(y)};
-
-            if (!Visible(position, 70))
-                continue;
-
-            const Tile& tile = tiles[y * MapSize + x];
-            auto material = tile.material == 1 ? Renderer::Dirt : Renderer::Grass;
-
-            if (Distance(position - camp) < 5)
-                material = Renderer::Stone;
-
-            renderer.MaterialQuad(Project(position + Point(-.5f, -.5f)),
-                                  Project(position + Point(.5f, -.5f)),
-                                  Project(position + Point(.5f, .5f)),
-                                  Project(position + Point(-.5f, .5f)),
-                                  material);
-
-            if (tile.material == 2 && !tile.blocked)
-                water.push_back(position);
-        }
-    }
-
-    for (Point position : water)
-    {
-        renderer.EffectQuad(Project(position + Point(-.5f, -.5f)),
-                            Project(position + Point(.5f, -.5f)),
-                            Project(position + Point(.5f, .5f)),
-                            Project(position + Point(-.5f, .5f)),
-                            Renderer::Effect::Water,
-                            Color(1, 1, 1),
-                            (position + Point(-.5f, -.5f)) * .25f,
-                            (position + Point(.5f, .5f)) * .25f);
-    }
-
-    for (const auto& monster : monsters)
-    {
-        if (monster.health <= 0 || monster.windup <= 0 || !Visible(monster.position))
-            continue;
-
-        Point center = Project(monster.position);
-
-        if (monster.kind == 1)
-            renderer.Line(
-                center, Project(monster.position + monster.aim * 6), 5, Color(.95f, .3f, .18f, .5f));
-        else
-            renderer.Ellipse(center, 66, 33, Color(.86f, .25f, .17f, .32f));
-    }
-
-    for (const auto& drop : drops)
-    {
-        if (!Visible(drop.position))
-            continue;
-
-        Point p = Project(drop.position);
-        Color color = drop.kind == 0   ? Color(.94f, .73f, .25f)
-                      : drop.kind == 1 ? Color(.8f, .29f, .22f)
-                                       : Color(.35f, .8f, .48f);
-        renderer.Ellipse(p, 12, 6, Color(color.r, color.g, color.b, .28f));
-        renderer.Scenery(p, 4 + drop.kind, .65f);
-    }
-}
-
-void LevelOne::DrawActors()
-{
-    struct Object
-    {
-        Point position;
-        int type, index;
+        return Point((p.x - p.y) * 36, (p.x + p.y) * 18);
     };
 
-    std::vector<Object> objects;
-    float span = renderer.Width() / 72.f + renderer.Height() / 36.f + 10;
-    int xmin = std::max(0, int(camera.x - span)), xmax = std::min(MapSize - 1, int(camera.x + span));
-    int ymin = std::max(0, int(camera.y - span)), ymax = std::min(MapSize - 1, int(camera.y + span));
-
-    for (int y = ymin; y <= ymax; ++y)
-        for (int x = xmin; x <= xmax; ++x)
-            if (tiles[y * MapSize + x].blocked && Visible({float(x), float(y)}))
-                objects.push_back({{float(x), float(y)}, 0, tiles[y * MapSize + x].prop});
-
-    for (size_t i = 0; i < monsters.size(); ++i)
-        if (monsters[i].health > 0 && Visible(monsters[i].position))
-            objects.push_back({monsters[i].position, 1, int(i)});
-
-    objects.push_back({player, 2, 0});
-
-    if (Visible(camp))
-    {
-        objects.push_back({camp + Point(-3, -3), 3, 2});
-        objects.push_back({camp + Point(2, 1), 3, 3});
-        objects.push_back({camp + Point(-1, 1), 4, 0});
-    }
-
-    std::stable_sort(objects.begin(),
-                     objects.end(),
-                     [](const Object& a, const Object& b)
-                     {
-                         return a.position.x + a.position.y < b.position.x + b.position.y;
-                     });
-
-    for (const auto& object : objects)
-    {
-        Point p = Project(object.position);
-
-        if (object.type == 0)
+    for (int cy = 0; cy < chunkColumns; ++cy)
+        for (int cx = 0; cx < chunkColumns; ++cx)
         {
-            Point hero = Project(player);
-            float alpha = std::abs(hero.x - p.x) < 50 && hero.y < p.y && hero.y > p.y - 140 ? .3f : 1.f;
-            renderer.Scenery(p, object.index, .75f, Color(1, 1, 1, alpha));
+            const int x0 = cx * chunkSize, y0 = cy * chunkSize;
+            const int x1 = std::min(MapSize, x0 + chunkSize);
+            const int y1 = std::min(MapSize, y0 + chunkSize);
+            const Point center = Project(Point((x0 + x1 - 1) * .5f, (y0 + y1 - 1) * .5f));
+            const float radiusX = (x1 - x0 + y1 - y0) * 18.f;
+            const float radiusY = radiusX * .5f;
+            if (center.x + radiusX < 0 || center.x - radiusX > renderer.Width() || center.y + radiusY < 0 ||
+                center.y - radiusY > renderer.Height())
+                continue;
+
+            renderer.DrawCachedGeometry(cy * chunkColumns + cx,
+                                        offset,
+                                        [&]()
+                                        {
+                                            for (int y = y0; y < y1; ++y)
+                                                for (int x = x0; x < x1; ++x)
+                                                {
+                                                    const Point p{float(x), float(y)};
+                                                    const Tile& tile = tiles[y * MapSize + x];
+                                                    auto material =
+                                                        tile.material == 1 ? Renderer::Dirt : Renderer::Grass;
+                                                    if (Distance(p - camp) < 5)
+                                                        material = Renderer::Stone;
+                                                    renderer.MaterialQuad(projectFixed(p + Point(-.5f, -.5f)),
+                                                                          projectFixed(p + Point(.5f, -.5f)),
+                                                                          projectFixed(p + Point(.5f, .5f)),
+                                                                          projectFixed(p + Point(-.5f, .5f)),
+                                                                          material);
+                                                }
+                                            // Terrain tiles do not overlap; water follows its base tile in
+                                            // each chunk.
+                                            for (int y = y0; y < y1; ++y)
+                                                for (int x = x0; x < x1; ++x)
+                                                {
+                                                    const Point p{float(x), float(y)};
+                                                    const Tile& tile = tiles[y * MapSize + x];
+                                                    if (tile.material != 2 || tile.blocked)
+                                                        continue;
+                                                    renderer.EffectQuad(projectFixed(p + Point(-.5f, -.5f)),
+                                                                        projectFixed(p + Point(.5f, -.5f)),
+                                                                        projectFixed(p + Point(.5f, .5f)),
+                                                                        projectFixed(p + Point(-.5f, .5f)),
+                                                                        Renderer::Effect::Water,
+                                                                        Color(1, 1, 1),
+                                                                        (p + Point(-.5f, -.5f)) * .25f,
+                                                                        (p + Point(.5f, .5f)) * .25f);
+                                                }
+                                        });
         }
-        else if (object.type == 3)
-        {
-            renderer.Scenery(p, object.index);
+}
 
-            if (object.index == 3)
-                renderer.EffectQuad(p + Point(-24, -132),
-                                    p + Point(24, -132),
-                                    p + Point(24, -55),
-                                    p + Point(-24, -55),
-                                    Renderer::Effect::Fire);
-        }
-        else if (object.type == 4)
-            renderer.Person(p, 1, 0, 0);
-        else if (object.type == 2)
-        {
-            renderer.Ellipse(p, 17, 8, Color(.015f, .02f, .02f, .5f));
-            int frame = slashTime > 0 ? 7 : moving ? 1 + int(walkPhase) % 6 : 0;
-            renderer.Person(p,
-                            0,
-                            Direction(slashTime > 0 ? slashDirection : facing),
-                            frame,
-                            invincible > 0 ? Color(1, .7f, .65f) : Color(1, 1, 1));
-        }
-        else
-        {
-            const auto& monster = monsters[object.index];
-            renderer.Ellipse(p, 16, 7, Color(.015f, .025f, .02f, .45f));
+void LevelOne::DrawPlayer()
+{
+    Point p = Project(PlayerLocation());
 
-            if (monster.kind == 1)
-                renderer.EffectQuad(p + Point(-23, -80),
-                                    p + Point(23, -80),
-                                    p + Point(23, 0),
-                                    p + Point(-23, 0),
-                                    Renderer::Effect::Fire,
-                                    Color(.32f, 1, .9f));
-            else
-                renderer.Person(p,
-                                monster.kind == 2 ? 6 : 5,
-                                Direction(monster.aim),
-                                monster.windup > 0                         ? 7
-                                : Distance(player - monster.position) < 11 ? 1 + int(clock * 8) % 6
-                                                                           : 0,
-                                monster.flash > 0 ? Color(1, .65f, .55f) : Color(1, 1, 1));
+    renderer.Ellipse(p, 17, 8, Color(.015f, .02f, .02f, .5f));
+    int frame = slashTime > 0 ? 7 : moving ? 1 + int(walkPhase) % 6 : 0;
+    renderer.Person(p,
+                    0,
+                    Direction(slashTime > 0 ? slashDirection : facing),
+                    frame,
+                    invincible > 0 ? Color(1, .7f, .65f) : Color(1, 1, 1));
+}
 
-            renderer.Rect(p.x - 19, p.y - 90, 38, 4, Color(.12f, .09f, .09f));
-            renderer.Rect(
-                p.x - 19, p.y - 90, 38 * monster.health / monster.maximumHealth, 4, Color(.78f, .33f, .25f));
-        }
-    }
+void LevelOne::DrawMonster(const Monster& monster)
+{
+    Point p = Project(monster.GetActorLocation());
 
-    for (const auto& projectile : projectiles)
-    {
-        Point p = Project(projectile.position, 25);
-        renderer.Ellipse(
-            p, 12, 9, projectile.hostile ? Color(.3f, .9f, .75f, .2f) : Color(.95f, .7f, .3f, .2f));
-        renderer.Rect(
-            p.x - 4, p.y - 7, 8, 14, projectile.hostile ? Color(.35f, .9f, .75f) : Color(.96f, .81f, .43f));
-    }
+    renderer.Ellipse(p, 16, 7, Color(.015f, .025f, .02f, .45f));
 
+    if (monster.kind == 1)
+        renderer.EffectQuad(p + Point(-23, -80),
+                            p + Point(23, -80),
+                            p + Point(23, 0),
+                            p + Point(-23, 0),
+                            Renderer::Effect::Fire,
+                            Color(.32f, 1, .9f));
+    else
+        renderer.Person(p,
+                        monster.kind == 2 ? 6 : 5,
+                        Direction(monster.aim),
+                        monster.windup > 0 ? 7
+                        : Distance(PlayerLocation() - monster.GetActorLocation()) < 11
+                            ? 1 + int(clock * 8) % 6
+                            : 0,
+                        monster.flash > 0 ? Color(1, .65f, .55f) : Color(1, 1, 1));
+
+    renderer.Rect(p.x - 19, p.y - 90, 38, 4, Color(.12f, .09f, .09f));
+    renderer.Rect(
+        p.x - 19, p.y - 90, 38 * monster.health / monster.maximumHealth, 4, Color(.78f, .33f, .25f));
+}
+
+void LevelOne::DrawMonsterGround(const Monster& monster)
+{
+    if (monster.health <= 0 || monster.windup <= 0 || !Visible(monster.GetActorLocation()))
+        return;
+
+    Point center = Project(monster.GetActorLocation());
+
+    if (monster.kind == 1)
+        renderer.Line(
+            center, Project(monster.GetActorLocation() + monster.aim * 6), 5, Color(.95f, .3f, .18f, .5f));
+    else
+        renderer.Ellipse(center, 66, 33, Color(.86f, .25f, .17f, .32f));
+}
+
+void LevelOne::DrawProjectile(const Projectile& projectile)
+{
+    Point p = Project(projectile.GetActorLocation(), 25);
+    renderer.Ellipse(p, 12, 9, projectile.hostile ? Color(.3f, .9f, .75f, .2f) : Color(.95f, .7f, .3f, .2f));
+    renderer.Rect(
+        p.x - 4, p.y - 7, 8, 14, projectile.hostile ? Color(.35f, .9f, .75f) : Color(.96f, .81f, .43f));
+}
+
+void LevelOne::DrawDrop(const Drop& drop)
+{
+    if (!Visible(drop.GetActorLocation()))
+        return;
+
+    Point p = Project(drop.GetActorLocation());
+    Color color = drop.kind == 0   ? Color(.94f, .73f, .25f)
+                  : drop.kind == 1 ? Color(.8f, .29f, .22f)
+                                   : Color(.35f, .8f, .48f);
+    renderer.Ellipse(p, 12, 6, Color(color.r, color.g, color.b, .28f));
+    renderer.Scenery(p, 4 + drop.kind, .65f);
+}
+
+void LevelOne::DrawSlash()
+{
     if (slashTime > 0)
     {
         float angle = std::atan2(slashDirection.y, slashDirection.x);
-        Point center = Project(player, 23);
+        Point center = Project(PlayerLocation(), 23);
 
         for (int i = 0; i < 12; ++i)
         {
             float a = angle - 1.2f + i * .2f, b = a + .2f;
             renderer.Triangle(center,
-                              Project(player + Point(std::cos(a), std::sin(a)) * 2.2f, 23),
-                              Project(player + Point(std::cos(b), std::sin(b)) * 2.2f, 23),
+                              Project(PlayerLocation() + Point(std::cos(a), std::sin(a)) * 2.2f, 23),
+                              Project(PlayerLocation() + Point(std::cos(b), std::sin(b)) * 2.2f, 23),
                               Color(.95f, .9f, .67f, slashTime * 2.8f));
         }
     }
+}
+
+void LevelOne::DrawScenery(const Scenery& object)
+{
+    Point p = Project(object.GetActorLocation());
+    if (object.kind == 10)
+    {
+        renderer.Person(p, 1, 0, 0);
+        return;
+    }
+
+    Point hero = Project(PlayerLocation());
+    float alpha = object.BlocksMovement() && std::abs(hero.x - p.x) < 50 && hero.y < p.y && hero.y > p.y - 140
+                      ? .3f
+                      : 1.f;
+    renderer.Scenery(p, object.kind, object.scale, Color(1, 1, 1, alpha));
+
+    if (object.kind == 3)
+        renderer.EffectQuad(p + Point(-24, -132),
+                            p + Point(24, -132),
+                            p + Point(24, -55),
+                            p + Point(-24, -55),
+                            Renderer::Effect::Fire);
 }
 
 void LevelOne::DrawHud()
@@ -961,7 +979,7 @@ void LevelOne::DrawHud()
     for (int y = -8; y <= 8; ++y)
         for (int x = -8; x <= 8; ++x)
         {
-            int tx = int(std::round(player.x)) + x, ty = int(std::round(player.y)) + y;
+            int tx = int(std::round(PlayerLocation().x)) + x, ty = int(std::round(PlayerLocation().y)) + y;
             renderer.Rect(origin.x + (x + 8) * 8,
                           origin.y + (y + 8) * 8,
                           7,
@@ -973,15 +991,16 @@ void LevelOne::DrawHud()
 
     for (const auto& monster : monsters)
     {
-        Point delta = monster.position - player;
+        Point delta = monster.GetActorLocation() - PlayerLocation();
 
-        if (monster.health > 0 && std::abs(delta.x) < 8 && std::abs(delta.y) < 8)
+        if (!monster.IsPendingDestroy() && monster.health > 0 && std::abs(delta.x) < 8 &&
+            std::abs(delta.y) < 8)
             renderer.Ellipse(
                 origin + Point(67 + delta.x * 8, 67 + delta.y * 8), 3, 3, Color(.95f, .35f, .25f));
     }
 
     renderer.Text(origin.x, origin.y + 146, L"주변 지형 · 붉은 점 요괴");
-    Point home = camp - player;
+    Point home = camp - PlayerLocation();
     renderer.Text(22,
                   117,
                   Distance(home) < 4
@@ -992,7 +1011,7 @@ void LevelOne::DrawHud()
     {
         for (const auto& drop : drops)
         {
-            if (drop.remaining > 0 && Distance(drop.position - player) <= 2)
+            if (drop.remaining > 0 && Distance(drop.GetActorLocation() - PlayerLocation()) <= 2)
             {
                 const wchar_t* item = drop.kind == 0 ? L"엽전" : drop.kind == 1 ? L"회복약" : L"약초";
                 renderer.Text(
@@ -1068,8 +1087,188 @@ void LevelOne::DrawHud()
 void LevelOne::Draw()
 {
     renderer.Begin(Color(.07f, .11f, .115f), clock);
-    DrawWorld();
-    DrawActors();
-    DrawHud();
+    DrawActors(renderer,
+               [this](Point location)
+               {
+                   return Project(location);
+               });
     renderer.Flush();
+}
+
+void LevelOne::ConfigureActors()
+{
+    environmentRoot = SpawnActor<Actor>(Point(), "Environment");
+    characterRoot = SpawnActor<Actor>(Point(), "Characters");
+    effectRoot = SpawnActor<Actor>(Point(), "Effects");
+    interfaceRoot = SpawnActor<Actor>(Point(), "Interface");
+    playerActor->AttachTo(characterRoot);
+    itemRoot = SpawnActor<Actor>(Point(), "Items");
+    campRoot = SpawnActor<Actor>(camp, "Camp");
+    campRoot->AttachTo(environmentRoot);
+
+    playerActor->SetTickGroup(ActorTickGroup::Player);
+    playerActor->SetTickFunction(
+        [this](float dt)
+        {
+            UpdatePlayer(dt);
+        });
+    playerActor->SetDrawFunction(
+        [this](Renderer&)
+        {
+            DrawPlayer();
+        });
+    playerActor->SetOverlayFunction(
+        [this](Renderer&)
+        {
+            DrawSlash();
+        });
+
+    monsters.SetInitializer(
+        [this](Monster& monster)
+        {
+            auto* actor = &monster;
+            actor->AttachTo(characterRoot);
+            actor->SetTickGroup(ActorTickGroup::Enemy);
+            actor->SetTickFunction(
+                [this, actor](float dt)
+                {
+                    UpdateMonster(*actor, dt);
+                });
+            actor->SetDrawFunction(
+                [this, actor](Renderer&)
+                {
+                    DrawMonster(*actor);
+                });
+            actor->SetGroundFunction(
+                [this, actor](Renderer&)
+                {
+                    DrawMonsterGround(*actor);
+                });
+        });
+
+    projectiles.SetInitializer(
+        [this](Projectile& projectile)
+        {
+            auto* actor = &projectile;
+            actor->AttachTo(effectRoot);
+            actor->SetTickGroup(ActorTickGroup::Projectile);
+            actor->layer = ActorLayer::Effects;
+            actor->SetTickFunction(
+                [this, actor](float dt)
+                {
+                    UpdateProjectile(*actor, dt);
+                });
+            actor->SetDrawFunction(
+                [this, actor](Renderer&)
+                {
+                    DrawProjectile(*actor);
+                });
+        });
+
+    drops.SetInitializer(
+        [this](Drop& drop)
+        {
+            auto* actor = &drop;
+            actor->AttachTo(itemRoot);
+            actor->SetTickGroup(ActorTickGroup::Item);
+            actor->SetTickFunction(
+                [actor](float dt)
+                {
+                    actor->remaining -= dt;
+                    if (actor->remaining <= 0)
+                        actor->Destroy();
+                });
+            actor->SetDrawFunction(
+                [this, actor](Renderer&)
+                {
+                    DrawDrop(*actor);
+                });
+        });
+
+    scenery.SetInitializer(
+        [this](Scenery& object)
+        {
+            auto* actor = &object;
+            actor->AttachTo(environmentRoot);
+            actor->SetDrawFunction(
+                [this, actor](Renderer&)
+                {
+                    DrawScenery(*actor);
+                });
+        });
+
+    auto terrain = SpawnActor<Actor>(Point(100, 100), "Terrain");
+    terrain->layer = ActorLayer::Terrain;
+    terrain->alwaysVisible = true;
+    terrain->SetDrawFunction(
+        [this](Renderer&)
+        {
+            DrawWorld();
+        });
+
+    auto hud = SpawnActor<Actor>(Point(), "LevelHud");
+    hud->AttachTo(interfaceRoot);
+    hud->layer = ActorLayer::Hud;
+    hud->SetDrawFunction(
+        [this](Renderer&)
+        {
+            DrawHud();
+        });
+}
+
+void LevelOne::CreateScenery()
+{
+    scenery.clear();
+
+    for (int y = 0; y < MapSize; ++y)
+        for (int x = 0; x < MapSize; ++x)
+            if (tiles[y * MapSize + x].blocked)
+            {
+                auto& object =
+                    scenery.emplace_back(Point(float(x), float(y)), tiles[y * MapSize + x].prop, .75f);
+                object.SetBlocksMovement(true);
+            }
+
+    scenery.emplace_back(camp + Point(-3, -3), 2).AttachTo(campRoot);
+    scenery.emplace_back(camp + Point(2, 1), 3).AttachTo(campRoot);
+    scenery.emplace_back(camp + Point(-1, 1), 10).AttachTo(campRoot);
+}
+
+void LevelOne::SynchronizeObstacles()
+{
+    if (observedObstacleRevision == GetObstacleRevision())
+        return;
+
+    ProfileScope scope(ProfileMetric::ObstaclesMs);
+    Profiler::Get().Record(ProfileMetric::ObstacleRebuilds);
+    observedObstacleRevision = GetObstacleRevision();
+    obstacleScratch.assign(MapCells, false);
+    for (const auto& handle : GetActors())
+    {
+        const Actor& object = *handle;
+        if (!object.BlocksMovement() || object.IsPendingDestroy())
+            continue;
+        const Point location = object.GetActorLocation();
+        const int x = int(std::floor(location.x + .5f));
+        const int y = int(std::floor(location.y + .5f));
+        if (x >= 0 && y >= 0 && x < MapSize && y < MapSize)
+            obstacleScratch[y * MapSize + x] = true;
+    }
+
+    for (int i = 0; i < MapCells; ++i)
+        if (tiles[i].blocked != obstacleScratch[i])
+        {
+            tiles[i].blocked = obstacleScratch[i];
+            navigationDirty = true;
+            pathTimer = 0;
+            constexpr int chunkColumns = (MapSize + 31) / 32;
+            renderer.InvalidateCachedGeometry((i / MapSize / 32) * chunkColumns + (i % MapSize / 32));
+        }
+}
+
+void LevelOne::Move(Actor& actor, Point delta)
+{
+    Point location = actor.GetActorLocation();
+    Move(location, delta);
+    actor.SetActorLocation(location);
 }

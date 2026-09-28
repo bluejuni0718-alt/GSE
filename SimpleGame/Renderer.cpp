@@ -1,6 +1,7 @@
 ﻿#include "stdafx.h"
 #include "Renderer.h"
 #include "AssetCache.h"
+#include "Profiler.h"
 #include "Dependencies/freeglut.h"
 
 #include <fstream>
@@ -214,24 +215,14 @@ Renderer::Renderer(int w, int h)
     viewport = glGetUniformLocation(program, "u_Viewport");
     timeUniform = glGetUniformLocation(program, "u_Time");
     glUseProgram(program);
-    glUniform1i(glGetUniformLocation(program, "u_Texture"), 0);
+    const GLint textureUnits[] = {0, 1, 2, 3};
+    glUniform1iv(glGetUniformLocation(program, "u_Textures[0]"), 4, textureUnits);
+    offsetUniform = glGetUniformLocation(program, "u_Offset");
     glUseProgram(0);
     glGenVertexArrays(1, &vao);
     glGenBuffers(1, &vbo);
-    glBindVertexArray(vao);
-    glBindBuffer(GL_ARRAY_BUFFER, vbo);
-
-    for (int i = 0; i < 4; ++i)
-        glEnableVertexAttribArray(i);
-    glVertexAttribPointer(
-        0, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<void*>(offsetof(Vertex, x)));
-    glVertexAttribPointer(
-        1, 4, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<void*>(offsetof(Vertex, r)));
-    glVertexAttribPointer(
-        2, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<void*>(offsetof(Vertex, u)));
-    glVertexAttribPointer(
-        3, 1, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<void*>(offsetof(Vertex, material)));
-    glBindVertexArray(0);
+    ConfigureVertexArray(vao, vbo);
+    glGenQueries(GLsizei(gpuQueries.size()), gpuQueries.data());
     vertices.reserve(100000);
     unsigned char pixel[] = {255, 255, 255, 255};
     white = Texture(1, 1, pixel);
@@ -243,6 +234,8 @@ Renderer::Renderer(int w, int h)
 
 Renderer::~Renderer()
 {
+    ClearCachedGeometry();
+    glDeleteQueries(GLsizei(gpuQueries.size()), gpuQueries.data());
     for (auto& entry : labels)
         glDeleteTextures(1, &entry.second.texture);
 
@@ -269,6 +262,8 @@ void Renderer::Resize(int w, int h)
 
 void Renderer::Begin(Color c, float time)
 {
+    frameDrawCalls = 0;
+    textureCount = 0;
     vertices.clear();
     elapsedTime = time;
     activeTexture = white;
@@ -279,32 +274,178 @@ void Renderer::Begin(Color c, float time)
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
 
+void Renderer::ConfigureVertexArray(GLuint array, GLuint buffer)
+{
+    glBindVertexArray(array);
+    glBindBuffer(GL_ARRAY_BUFFER, buffer);
+    const int sizes[] = {2, 4, 2, 1, 1};
+    const size_t offsets[] = {offsetof(Vertex, x),
+                              offsetof(Vertex, r),
+                              offsetof(Vertex, u),
+                              offsetof(Vertex, material),
+                              offsetof(Vertex, textureSlot)};
+    for (int i = 0; i < 5; ++i)
+    {
+        glEnableVertexAttribArray(i);
+        glVertexAttribPointer(
+            i, sizes[i], GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<void*>(offsets[i]));
+    }
+    glBindVertexArray(0);
+}
+
+void Renderer::BindBatchTextures(const std::array<GLuint, 4>& textures, int count)
+{
+    for (int i = 0; i < count; ++i)
+    {
+        glActiveTexture(GL_TEXTURE0 + i);
+        glBindTexture(GL_TEXTURE_2D, textures[i]);
+    }
+    glActiveTexture(GL_TEXTURE0);
+}
+
 void Renderer::Flush()
 {
     if (vertices.empty())
         return;
 
-    glUseProgram(program);
-    glUniform2f(viewport, float(width), float(height));
-    glUniform1f(timeUniform, elapsedTime);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, activeTexture);
-    glBindVertexArray(vao);
-    glBindBuffer(GL_ARRAY_BUFFER, vbo);
-    glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(Vertex), vertices.data(), GL_STREAM_DRAW);
-    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
+    const auto bytes = vertices.size() * sizeof(Vertex);
+    Profiler::Get().Record(ProfileMetric::UploadBytes, double(bytes));
+    if (recordingGeometry)
+    {
+        StaticBatch batch;
+        batch.count = static_cast<GLsizei>(vertices.size());
+        batch.textures = batchTextures;
+        batch.textureCount = textureCount;
+        glGenVertexArrays(1, &batch.vao);
+        glGenBuffers(1, &batch.buffer);
+        ConfigureVertexArray(batch.vao, batch.buffer);
+        glBindBuffer(GL_ARRAY_BUFFER, batch.buffer);
+        glBufferData(GL_ARRAY_BUFFER, bytes, vertices.data(), GL_STATIC_DRAW);
+        recordingGeometry->push_back(batch);
+    }
+    else
+    {
+        glUseProgram(program);
+        glUniform2f(viewport, float(width), float(height));
+        glUniform2f(offsetUniform, 0, 0);
+        glUniform1f(timeUniform, elapsedTime);
+        BindBatchTextures(batchTextures, textureCount);
+        glBindVertexArray(vao);
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        glBufferData(GL_ARRAY_BUFFER, bytes, vertices.data(), GL_STREAM_DRAW);
+        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
+        ++frameDrawCalls;
+        Profiler::Get().Record(ProfileMetric::Vertices, double(vertices.size()));
+        glBindVertexArray(0);
+        glUseProgram(0);
+    }
     vertices.clear();
-    glBindVertexArray(0);
-    glUseProgram(0);
+    textureCount = 0;
 }
 
 void Renderer::UseTexture(GLuint texture)
 {
     if (activeTexture != texture)
-    {
+        Profiler::Get().Record(ProfileMetric::TextureSwitches);
+    activeTexture = texture;
+    for (int i = 0; i < textureCount; ++i)
+        if (batchTextures[i] == texture)
+        {
+            activeSlot = i;
+            return;
+        }
+    if (textureCount == int(batchTextures.size()))
         Flush();
-        activeTexture = texture;
+    activeSlot = textureCount;
+    batchTextures[textureCount++] = texture;
+}
+
+void Renderer::DrawCachedGeometry(int key, Point offset, const std::function<void()>& builder)
+{
+    Flush();
+    auto found = geometryCache.find(key);
+    if (found == geometryCache.end())
+    {
+        ProfileScope scope(ProfileMetric::TerrainBuildMs);
+        Profiler::Get().Record(ProfileMetric::TerrainMisses);
+        found = geometryCache.emplace(key, std::vector<StaticBatch>{}).first;
+        recordingGeometry = &found->second;
+        builder();
+        Flush();
+        recordingGeometry = nullptr;
     }
+    else
+        Profiler::Get().Record(ProfileMetric::TerrainHits);
+
+    Profiler::Get().Record(ProfileMetric::TerrainChunks);
+    glUseProgram(program);
+    glUniform2f(viewport, float(width), float(height));
+    glUniform2f(offsetUniform, offset.x, offset.y);
+    glUniform1f(timeUniform, elapsedTime);
+    for (const auto& batch : found->second)
+    {
+        BindBatchTextures(batch.textures, batch.textureCount);
+        glBindVertexArray(batch.vao);
+        glDrawArrays(GL_TRIANGLES, 0, batch.count);
+        ++frameDrawCalls;
+        Profiler::Get().Record(ProfileMetric::Vertices, batch.count);
+    }
+    glUniform2f(offsetUniform, 0, 0);
+    glBindVertexArray(0);
+    glUseProgram(0);
+}
+
+void Renderer::InvalidateCachedGeometry(int key)
+{
+    auto found = geometryCache.find(key);
+    if (found == geometryCache.end())
+        return;
+    for (const auto& batch : found->second)
+    {
+        glDeleteBuffers(1, &batch.buffer);
+        glDeleteVertexArrays(1, &batch.vao);
+    }
+    geometryCache.erase(found);
+}
+
+void Renderer::ClearCachedGeometry()
+{
+    while (!geometryCache.empty())
+        InvalidateCachedGeometry(geometryCache.begin()->first);
+}
+
+void Renderer::BeginGpuProfile()
+{
+    for (size_t i = 0; i < gpuQueries.size(); ++i)
+    {
+        if (!gpuPending[i])
+            continue;
+        GLint ready = GL_FALSE;
+        glGetQueryObjectiv(gpuQueries[i], GL_QUERY_RESULT_AVAILABLE, &ready);
+        if (!ready)
+            continue;
+        GLuint64 nanoseconds = 0;
+        glGetQueryObjectui64v(gpuQueries[i], GL_QUERY_RESULT, &nanoseconds);
+        Profiler::Get().Record(ProfileMetric::GpuMs, double(nanoseconds) / 1000000.0);
+        gpuPending[i] = false;
+    }
+    for (size_t i = 0; i < gpuQueries.size(); ++i)
+        if (!gpuPending[i])
+        {
+            activeQuery = int(i);
+            glBeginQuery(GL_TIME_ELAPSED, gpuQueries[i]);
+            return;
+        }
+    Profiler::Get().Record(ProfileMetric::GpuQuerySkipped);
+}
+
+void Renderer::EndGpuProfile()
+{
+    if (activeQuery < 0)
+        return;
+    glEndQuery(GL_TIME_ELAPSED);
+    gpuPending[activeQuery] = true;
+    activeQuery = -1;
 }
 
 void Renderer::Triangle(Point a, Point b, Point c, Color color)
@@ -312,7 +453,7 @@ void Renderer::Triangle(Point a, Point b, Point c, Color color)
     UseTexture(white);
 
     for (Point p : {a, b, c})
-        vertices.push_back({p.x, p.y, color.r, color.g, color.b, color.a, 0, 0, -1});
+        vertices.push_back({p.x, p.y, color.r, color.g, color.b, color.a, 0, 0, -1, float(activeSlot)});
 }
 
 void Renderer::Quad(Point a, Point b, Point c, Point d, Color color)
@@ -356,7 +497,8 @@ void Renderer::ImageQuad(
     UseTexture(texture);
     auto add = [&](Point p, Point uv)
     {
-        vertices.push_back({p.x, p.y, tint.r, tint.g, tint.b, tint.a, uv.x, uv.y, material});
+        vertices.push_back(
+            {p.x, p.y, tint.r, tint.g, tint.b, tint.a, uv.x, uv.y, material, float(activeSlot)});
     };
     add(a, uv0);
     add(b, {uv1.x, uv0.y});
@@ -399,15 +541,23 @@ void Renderer::Text(float x, float y, const std::wstring& text, Color color, boo
 
     if (found == labels.end())
     {
+        ProfileScope scope(ProfileMetric::TextRasterMs);
+        Profiler::Get().Record(ProfileMetric::TextMisses);
         Flush();
 
         // Bound the cache: counters/time strings must not accumulate textures forever.
 
         if (labels.size() >= 256)
         {
-            for (auto& entry : labels)
-                glDeleteTextures(1, &entry.second.texture);
-            labels.clear();
+            auto victim = std::min_element(labels.begin(),
+                                           labels.end(),
+                                           [](const auto& a, const auto& b)
+                                           {
+                                               return a.second.lastUse < b.second.lastUse;
+                                           });
+            glDeleteTextures(1, &victim->second.texture);
+            labels.erase(victim);
+            Profiler::Get().Record(ProfileMetric::TextEvictions);
         }
 
         HDC measure = CreateCompatibleDC(NULL);
@@ -456,10 +606,14 @@ void Renderer::Text(float x, float y, const std::wstring& text, Color color, boo
         SelectObject(canvas.dc, old);
         DeleteObject(font);
         auto pixels = canvas.Pixels(true);
-        Label label = {Texture(canvas.width, canvas.height, pixels.data()), canvas.width, canvas.height};
+        Label label = {Texture(canvas.width, canvas.height, pixels.data()), canvas.width, canvas.height, 0};
         found = labels.emplace(key, label).first;
     }
 
+    else
+        Profiler::Get().Record(ProfileMetric::TextHits);
+
+    found->second.lastUse = ++textUseSerial;
     const Label& label = found->second;
     ImageQuad({x, y},
               {x + label.width, y},
