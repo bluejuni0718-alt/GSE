@@ -1,4 +1,4 @@
-﻿#include "stdafx.h"
+#include "stdafx.h"
 #include "Tutorial.h"
 
 #include <algorithm>
@@ -34,8 +34,8 @@ namespace
     }
 }
 
-Tutorial::Tutorial(Renderer& renderer)
-    : r(renderer), playerActor(SpawnActor<Actor>(Point(10, 24), "Player")),
+Tutorial::Tutorial(Renderer& renderer, bool testVillage)
+    : villageTest(testVillage), r(renderer), playerActor(SpawnActor<Actor>(Point(10, 24), "Player")),
       shrineActor(SpawnActor<Actor>(Point(176, 176), "Shrine"))
 {
     ConfigureActors();

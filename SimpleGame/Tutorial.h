@@ -8,7 +8,7 @@
 class Tutorial : public Scene
 {
 public:
-    explicit Tutorial(Renderer& renderer);
+    explicit Tutorial(Renderer& renderer, bool villageTest = false);
 
     ~Tutorial() override
     {
@@ -86,6 +86,7 @@ private:
         float phase = 0, fear = 0, hp = 60;
     };
 
+    bool villageTest = false;
     int terrainPathState = -1;
     Renderer& r;
     std::shared_ptr<Actor> playerActor;

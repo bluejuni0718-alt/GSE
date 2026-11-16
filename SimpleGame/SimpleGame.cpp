@@ -1,4 +1,4 @@
-﻿/*
+/*
 Copyright 2022 Lee Taek Hee (Tech University of Korea)
 
 This program is free software: you can redistribute it and/or modify
@@ -132,11 +132,28 @@ namespace
 
 int main(int argc, char** argv)
 {
-    bool tutorialMode = false;
+    bool tutorialMode = true;
+    bool villageMode = true;
 
     for (int i = 1; i < argc; ++i)
-        if (std::string(argv[i]) == "--tutorial")
+    {
+        const std::string mode(argv[i]);
+        if (mode == "--tutorial")
+        {
             tutorialMode = true;
+            villageMode = false;
+        }
+        if (mode == "--village")
+        {
+            tutorialMode = true;
+            villageMode = true;
+        }
+        if (mode == "--hunting")
+        {
+            tutorialMode = false;
+            villageMode = false;
+        }
+    }
 
     glutInit(&argc, argv);
     glutInitContextVersion(3, 3);
@@ -147,7 +164,9 @@ int main(int argc, char** argv)
     glutInitWindowSize(1280, 800);
     glutCreateWindow("Sangeuneul");
     SetWindowTextW(GetActiveWindow(),
-                   tutorialMode ? L"산그늘 · 솔내골 튜토리얼" : L"산그늘 · 제1지역 안개 사냥터");
+                   villageMode    ? L"산그늘 · 솔내골 월드 테스트"
+                   : tutorialMode ? L"산그늘 · 솔내골 튜토리얼"
+                                  : L"산그늘 · 제1지역 안개 사냥터");
     glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
     glewExperimental = GL_TRUE;
     GLenum result = glewInit();
@@ -186,7 +205,7 @@ int main(int argc, char** argv)
     }
 
     if (tutorialMode)
-        game = new Tutorial(*renderer);
+        game = new Tutorial(*renderer, villageMode);
     else
         game = new LevelOne(*renderer);
     glutIgnoreKeyRepeat(1);
@@ -200,7 +219,7 @@ int main(int argc, char** argv)
     glutEntryFunc(Entry);
     glutCloseFunc(Close);
     lastTick = std::chrono::steady_clock::now();
-    Profiler::Get().SetScene(tutorialMode ? "tutorial" : "level_one");
+    Profiler::Get().SetScene(villageMode ? "village_test" : tutorialMode ? "tutorial" : "level_one");
     nextTick = lastTick + framePeriod;
     glutTimerFunc(17, Tick, 0);
     glutMainLoop();
