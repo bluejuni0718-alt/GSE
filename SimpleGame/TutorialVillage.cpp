@@ -619,6 +619,101 @@ void Tutorial::UpdateResident(Resident& resident, float dt)
     resident.repathTimer = std::max(0.f, resident.repathTimer - dt);
     resident.thinkTimer -= dt;
 
+    const Point location = resident.GetActorLocation();
+    const float playerDistance = Distance(PlayerLocation() - location);
+    if (!resident.Hostile())
+    {
+
+        if (resident.thinkTimer <= 0)
+        {
+            resident.thinkTimer = playerDistance > 100 ? 1.f : .3f;
+            resident.threat.reset();
+            float closest = resident.threatRadius;
+            for (auto& enemy : enemies)
+            {
+                if (enemy.hp <= 0 || enemy.IsPendingDestroy() || enemy.questTarget)
+                    continue;
+                const float distance = Distance(enemy.GetActorLocation() - location);
+                if (distance < closest)
+                {
+                    closest = distance;
+                    resident.threat = enemy.shared_from_this();
+                }
+            }
+            for (auto& other : residents)
+            {
+                if (!other.Hostile() || other.health <= 0 || other.state != ResidentState::Combat)
+                    continue;
+                const float distance = Distance(other.GetActorLocation() - location);
+                if (distance < closest)
+                {
+                    closest = distance;
+                    resident.threat = other.shared_from_this();
+                }
+            }
+        }
+        const auto threat = resident.threat.lock();
+        bool danger = threat && !threat->IsPendingDestroy() && threat->IsVisible() &&
+                      Distance(threat->GetActorLocation() - location) < resident.threatRadius + 2;
+        const bool guard = resident.profile == ResidentProfile::Guard;
+        if (danger)
+        {
+            if (guard && Distance(threat->GetActorLocation() - resident.home) < resident.chaseLimit)
+            {
+                resident.state = ResidentState::Combat;
+                const float distance = Distance(threat->GetActorLocation() - location);
+                if (distance > 1.8f)
+                    WalkResident(resident, threat->GetActorLocation(), dt);
+                else if (resident.windup <= 0 && resident.cooldown <= 0)
+                {
+                    resident.windup = .6f;
+                    resident.aim = Heading(threat->GetActorLocation() - location);
+                }
+                if (resident.windup > 0)
+                {
+                    resident.windup -= dt;
+                    if (resident.windup <= 0)
+                    {
+                        if (distance < 2.3f && VillageSight(location, threat->GetActorLocation()))
+                        {
+                            if (auto enemy = dynamic_cast<Enemy*>(threat.get()))
+                                DamageEnemy(*enemy, 24, false);
+                            if (auto bandit = dynamic_cast<Resident*>(threat.get()))
+                            {
+                                bandit->health = std::max(0.f, bandit->health - 24);
+                                if (bandit->health <= 0)
+                                    bandit->windup = 0;
+                            }
+                        }
+                        resident.cooldown = 1.2f;
+                    }
+                }
+                return;
+            }
+            if (resident.state != ResidentState::Alert && resident.state != ResidentState::Flee)
+            {
+                resident.state = ResidentState::Alert;
+                resident.timer = resident.profile == ResidentProfile::Hunter ? 1.5f : .7f;
+                if (playerDistance < 12)
+                    Tell(resident.name + L": 위험합니다! 안전한 곳으로 물러나세요.");
+            }
+            if (resident.state == ResidentState::Alert)
+            {
+                resident.timer -= dt;
+                if (resident.timer <= 0)
+                    resident.state = ResidentState::Flee;
+                return;
+            }
+            resident.state = ResidentState::Flee;
+            WalkResident(resident, resident.safePoint, dt);
+            return;
+        }
+        resident.windup = 0;
+        if (resident.state == ResidentState::Flee || resident.state == ResidentState::Alert ||
+            resident.state == ResidentState::Combat)
+            resident.state = ResidentState::ReturnHome;
+    }
+
     if (resident.state == ResidentState::ReturnHome)
     {
         WalkResident(resident, resident.home, dt);
