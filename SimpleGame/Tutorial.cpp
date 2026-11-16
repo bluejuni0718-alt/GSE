@@ -1439,7 +1439,15 @@ void Tutorial::ConfigureActors()
         {
             auto* actor = &resident;
             actor->AttachTo(characterRoot);
-
+            if (villageTest)
+            {
+                actor->SetTickGroup(ActorTickGroup::Wildlife);
+                actor->SetTickFunction(
+                    [this, actor](float dt)
+                    {
+                        UpdateResident(*actor, dt);
+                    });
+            }
             actor->SetDrawFunction(
                 [this, actor](Renderer&)
                 {

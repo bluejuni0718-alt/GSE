@@ -177,9 +177,12 @@ private:
 
     void CreateVillage();
     void ResetVillage();
+    void UpdateResident(Resident& resident, float dt);
     void DrawVillageResident(const Resident& resident);
     const wchar_t* ResidentStateName(ResidentState state) const;
     std::wstring ResidentSpeech(const Resident& resident) const;
+    void WalkResident(Resident& resident, Point target, float dt);
+    void BuildResidentPath(Resident& resident, Point target);
     bool VillageSafe(Point p) const;
     bool VillageSight(Point a, Point b) const;
     void DamageEnemy(Enemy& enemy, float damage, bool playerCredit = true);

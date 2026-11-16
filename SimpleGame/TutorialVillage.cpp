@@ -516,6 +516,152 @@ void Tutorial::DamageResident(Resident& resident, float damage)
     }
 }
 
+void Tutorial::BuildResidentPath(Resident& resident, Point target)
+{
+    ProfileScope scope(ProfileMetric::NpcPathMs);
+    Profiler::Get().Record(ProfileMetric::NpcRepaths);
+    resident.navigation.clear();
+    resident.pathIndex = 0;
+    resident.goal = target;
+    resident.repathTimer = 2;
+    const Point start = resident.GetActorLocation();
+    if (VillageSight(start, target))
+    {
+        resident.navigation.push_back(target);
+        return;
+    }
+
+    // Search only the local route rectangle; do not allocate a full 400x400 field per NPC.
+    const int x0 = std::max(4, int(std::floor(std::min(start.x, target.x))) - 8);
+    const int y0 = std::max(6, int(std::floor(std::min(start.y, target.y))) - 8);
+    const int x1 = std::min(mapSize - 4, int(std::ceil(std::max(start.x, target.x))) + 8);
+    const int y1 = std::min(mapSize - 4, int(std::ceil(std::max(start.y, target.y))) + 8);
+    const int width = x1 - x0 + 1, height = y1 - y0 + 1;
+    if (width <= 0 || height <= 0 || width * height > 8192)
+        return;
+    const auto cell = [&](Point p)
+    {
+        const int x = int(std::round(p.x)) - x0, y = int(std::round(p.y)) - y0;
+        return x >= 0 && y >= 0 && x < width && y < height ? y * width + x : -1;
+    };
+    const auto point = [&](int index)
+    {
+        return Point(float(x0 + index % width), float(y0 + index / width));
+    };
+    const int origin = cell(start), finish = cell(target);
+    if (origin < 0 || finish < 0 || !VillageSight(start, point(origin)) ||
+        !VillageSight(point(finish), target))
+        return;
+    std::vector<int> previous(size_t(width * height), -1);
+    std::queue<int> pending;
+    previous[origin] = origin;
+    pending.push(origin);
+    const int dx[] = {1, -1, 0, 0}, dy[] = {0, 0, 1, -1};
+    int visited = 0;
+    while (!pending.empty() && previous[finish] < 0 && visited < 4096)
+    {
+        const int current = pending.front();
+        pending.pop();
+        ++visited;
+        for (int d = 0; d < 4; ++d)
+        {
+            const int x = current % width + dx[d], y = current / width + dy[d];
+            if (x < 0 || y < 0 || x >= width || y >= height)
+                continue;
+            const int next = y * width + x;
+            if (previous[next] >= 0 || !VillageSight(point(current), point(next)))
+                continue;
+            previous[next] = current;
+            pending.push(next);
+        }
+    }
+    if (previous[finish] < 0)
+        return;
+    for (int current = finish; current != origin; current = previous[current])
+        resident.navigation.push_back(point(current));
+    resident.navigation.push_back(point(origin));
+    std::reverse(resident.navigation.begin(), resident.navigation.end());
+    resident.navigation.push_back(target);
+}
+
+void Tutorial::WalkResident(Resident& resident, Point target, float dt)
+{
+    if (Distance(resident.goal - target) > 1 || (resident.navigation.empty() && resident.repathTimer <= 0))
+        BuildResidentPath(resident, target);
+    while (resident.pathIndex < resident.navigation.size() &&
+           Distance(resident.navigation[resident.pathIndex] - resident.GetActorLocation()) < .15f)
+        ++resident.pathIndex;
+    if (resident.pathIndex >= resident.navigation.size())
+    {
+        resident.navigation.clear();
+        return;
+    }
+    const Point delta = resident.navigation[resident.pathIndex] - resident.GetActorLocation();
+    const Point before = resident.GetActorLocation();
+    resident.direction = Heading(delta);
+    const float speed = resident.speed * (resident.state == ResidentState::Flee ? 1.65f : 1.f);
+    Move(resident, resident.direction * std::min(Distance(delta), speed * dt));
+    const float travelled = Distance(resident.GetActorLocation() - before);
+    resident.walking = travelled > .0001f;
+    resident.phase += travelled * 3;
+    if (!resident.walking && resident.repathTimer <= 0)
+        resident.navigation.clear();
+}
+
+void Tutorial::UpdateResident(Resident& resident, float dt)
+{
+    if (resident.health <= 0 || resident.IsPendingDestroy())
+        return;
+    ProfileScope scope(ProfileMetric::NpcAiMs);
+    Profiler::Get().Record(ProfileMetric::NpcUpdates);
+    resident.walking = false;
+    resident.cooldown = std::max(0.f, resident.cooldown - dt);
+    resident.repathTimer = std::max(0.f, resident.repathTimer - dt);
+    resident.thinkTimer -= dt;
+
+    if (resident.state == ResidentState::ReturnHome)
+    {
+        WalkResident(resident, resident.home, dt);
+        if (Distance(resident.GetActorLocation() - resident.home) < .3f)
+        {
+            resident.state = ResidentState::Idle;
+            resident.timer = resident.idleSeconds;
+            resident.routeIndex = 0;
+        }
+        return;
+    }
+    if (resident.state == ResidentState::MoveRoute)
+    {
+        Point target = resident.route[resident.routeIndex];
+        // Traders only add the reopened outer route after the tutorial seal is restored.
+        if ((resident.contentId == "NPC_PEDDLER" || resident.contentId == "NPC_PORTER") &&
+            resident.routeIndex == 1 && quest >= 2)
+            target = Point(60, 72);
+        WalkResident(resident, target, dt);
+        if (Distance(resident.GetActorLocation() - target) < .3f)
+        {
+            resident.state = ResidentState::Work;
+            resident.timer = resident.workSeconds;
+        }
+        return;
+    }
+    resident.timer -= dt;
+    if (resident.timer > 0)
+        return;
+    if (resident.state == ResidentState::Idle)
+    {
+        resident.state = ResidentState::Work;
+        resident.timer = resident.workSeconds;
+    }
+    else
+    {
+        resident.routeIndex = (resident.routeIndex + 1) % resident.route.size();
+        resident.state = ResidentState::MoveRoute;
+        resident.navigation.clear();
+        resident.repathTimer = 0;
+    }
+}
+
 const wchar_t* Tutorial::ResidentStateName(ResidentState state) const
 {
     switch (state)
