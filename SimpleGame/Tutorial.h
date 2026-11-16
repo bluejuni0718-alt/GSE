@@ -87,6 +87,7 @@ private:
     };
 
     bool villageTest = false;
+    int mapSize = 200;
     int terrainPathState = -1;
     Renderer& r;
     std::shared_ptr<Actor> playerActor;

@@ -35,7 +35,8 @@ namespace
 }
 
 Tutorial::Tutorial(Renderer& renderer, bool testVillage)
-    : villageTest(testVillage), r(renderer), playerActor(SpawnActor<Actor>(Point(10, 24), "Player")),
+    : villageTest(testVillage), mapSize(testVillage ? 400 : 200), r(renderer),
+      playerActor(SpawnActor<Actor>(Point(10, 24), "Player")),
       shrineActor(SpawnActor<Actor>(Point(176, 176), "Shrine"))
 {
     ConfigureActors();
@@ -66,12 +67,12 @@ Tutorial::Tutorial(Renderer& renderer, bool testVillage)
                            L"요괴 넷을 물리치고 장승에 부적을 붙이시오. 산길이 다시 열릴 것이오.");
     unsigned seed = 1729;
 
-    for (int i = 0; i < 5400; ++i)
+    for (int i = 0; i < (villageTest ? 10800 : 5400); ++i)
     {
         seed = 1664525u * seed + 1013904223u;
-        float x = 4 + (seed % 19000) / 100.f;
+        float x = 4 + (seed % unsigned((mapSize - 10) * 100)) / 100.f;
         seed = 1664525u * seed + 1013904223u;
-        float y = 4 + (seed % 19000) / 100.f;
+        float y = 4 + (seed % unsigned((mapSize - 10) * 100)) / 100.f;
         Point p(x, y);
         bool nearHouse = false;
 
@@ -144,6 +145,13 @@ int Tutorial::Kills() const
 
 bool Tutorial::Path(Point p, bool shortcut) const
 {
+    if (villageTest)
+    {
+        const float x = std::fmod(std::abs(p.x - 24), 64.f);
+        const float y = std::fmod(std::abs(p.y - 24), 64.f);
+        if (std::min(x, 64 - x) < 3 || std::min(y, 64 - y) < 3)
+            return true;
+    }
     for (size_t i = 1; i < road.size(); ++i)
         if (SegmentDistance(p, road[i - 1], road[i]) < 5.2f)
             return true;
@@ -167,7 +175,7 @@ bool Tutorial::Path(Point p, bool shortcut) const
 
 bool Tutorial::GroundPassable(Point p) const
 {
-    if (p.x < 4 || p.y < 6 || p.x > 196 || p.y > 196)
+    if (p.x < 4 || p.y < 6 || p.x > mapSize - 4 || p.y > mapSize - 4)
         return false;
 
     for (const auto& house : houses)
@@ -182,6 +190,9 @@ bool Tutorial::Walkable(Point p) const
 {
     if (!GroundPassable(p))
         return false;
+
+    if (villageTest)
+        return true;
 
     if (quest == 0 && p.x > 38)
         return false;
@@ -982,18 +993,19 @@ void Tutorial::DrawTerrain()
     {
         return Point((p.x - p.y) * 36, (p.x + p.y) * 18);
     };
-    for (int cy = 0; cy < 7; ++cy)
-        for (int cx = 0; cx < 7; ++cx)
+    const int chunks = (mapSize + 31) / 32;
+    for (int cy = 0; cy < chunks; ++cy)
+        for (int cx = 0; cx < chunks; ++cx)
         {
             const int x0 = cx * 32, y0 = cy * 32;
-            const int x1 = std::min(200, x0 + 32), y1 = std::min(200, y0 + 32);
+            const int x1 = std::min(mapSize, x0 + 32), y1 = std::min(mapSize, y0 + 32);
             const Point center = Project(Point((x0 + x1 - 1) * .5f, (y0 + y1 - 1) * .5f));
             const float radiusX = (x1 - x0 + y1 - y0) * 18.f, radiusY = radiusX * .5f;
             if (center.x + radiusX < 0 || center.x - radiusX > r.Width() || center.y + radiusY < 0 ||
                 center.y - radiusY > r.Height())
                 continue;
 
-            r.DrawCachedGeometry(1000 + cy * 7 + cx,
+            r.DrawCachedGeometry(1000 + cy * chunks + cx,
                                  offset,
                                  [&]()
                                  {
@@ -1143,9 +1155,9 @@ void Tutorial::Hud()
     r.Text(30, 143, objective);
     float mx = w - 184, my = 118;
     r.Rect(mx - 12, my - 12, 180, 190, Color(.025f, .045f, .05f, .93f));
-    auto mini = [mx, my](Point p)
+    auto mini = [this, mx, my](Point p)
     {
-        return Point(mx + p.x * .74f, my + p.y * .74f);
+        return Point(mx + p.x * (148.f / mapSize), my + p.y * (148.f / mapSize));
     };
 
     for (size_t i = 1; i < road.size(); ++i)
