@@ -621,9 +621,64 @@ void Tutorial::UpdateResident(Resident& resident, float dt)
 
     const Point location = resident.GetActorLocation();
     const float playerDistance = Distance(PlayerLocation() - location);
-    if (!resident.Hostile())
+    if (resident.Hostile())
     {
-
+        const bool inside = playerDistance < resident.threatRadius &&
+                            Distance(PlayerLocation() - resident.home) < resident.chaseLimit &&
+                            !VillageSafe(PlayerLocation()) && VillageSight(location, PlayerLocation());
+        if (resident.windup > 0)
+        {
+            resident.windup -= dt;
+            if (resident.windup <= 0)
+            {
+                if (inside && playerDistance < 2.2f && VillageSight(location, PlayerLocation()))
+                    Hurt(resident.profile == ResidentProfile::Bandit ? 20.f : 12.f);
+                resident.cooldown = 1.8f;
+            }
+            return;
+        }
+        if (inside)
+        {
+            if (resident.state != ResidentState::Alert && resident.state != ResidentState::Combat &&
+                resident.state != ResidentState::Flee)
+            {
+                resident.state = ResidentState::Alert;
+                resident.warning = 2.5f;
+                Tell(resident.name + L": " + resident.line);
+            }
+            resident.warning = std::max(0.f, resident.warning - dt);
+            if (resident.profile == ResidentProfile::Robber && !resident.provoked &&
+                Distance(PlayerLocation() - resident.home) > 3)
+            {
+                resident.state = ResidentState::Flee;
+                WalkResident(resident, resident.home, dt);
+                return;
+            }
+            if (resident.warning > 0)
+            {
+                if (resident.profile == ResidentProfile::Scout)
+                    WalkResident(resident, Point(104, 56), dt);
+                return;
+            }
+            resident.state = ResidentState::Combat;
+            if (playerDistance > 1.6f)
+                WalkResident(resident, PlayerLocation(), dt);
+            else if (resident.cooldown <= 0)
+            {
+                resident.aim = Heading(PlayerLocation() - location);
+                resident.windup = .8f;
+            }
+            return;
+        }
+        if (resident.state == ResidentState::Alert || resident.state == ResidentState::Combat ||
+            resident.state == ResidentState::Flee)
+        {
+            resident.state = ResidentState::ReturnHome;
+            resident.provoked = false;
+        }
+    }
+    else
+    {
         if (resident.thinkTimer <= 0)
         {
             resident.thinkTimer = playerDistance > 100 ? 1.f : .3f;
