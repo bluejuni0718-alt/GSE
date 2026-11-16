@@ -47,6 +47,12 @@ enum class ProfileMetric
     TerrainChunks,
     GpuQuerySkipped,
     LogWriteMs,
+    NpcAiMs,
+    NpcPathMs,
+    NpcUpdates,
+    NpcRepaths,
+    VillageResidents,
+    VillageEnemies,
     Count
 };
 
@@ -150,7 +156,13 @@ public:
                                       "terrain_cache_misses",
                                       "terrain_chunks_drawn",
                                       "gpu_query_skipped",
-                                      "cpu_profile_log_write_ms"};
+                                      "cpu_profile_log_write_ms",
+                                      "cpu_npc_ai_ms",
+                                      "cpu_npc_path_ms",
+                                      "npc_updates",
+                                      "npc_repaths",
+                                      "village_residents_alive",
+                                      "village_enemies_alive"};
         static_assert(sizeof(names) / sizeof(names[0]) == size_t(ProfileMetric::Count),
                       "Every metric needs a stable log name");
 

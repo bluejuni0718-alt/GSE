@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Tutorial.h"
+#include "Profiler.h"
 
 #include <algorithm>
 #include <cmath>
@@ -40,7 +41,7 @@ Tutorial::Tutorial(Renderer& renderer, bool testVillage)
       shrineActor(SpawnActor<Actor>(Point(176, 176), "Shrine"))
 {
     ConfigureActors();
-    // 100x100 -> 200x200: both axes doubled, area is four times larger.
+    // The village sandbox doubles both axes of the existing 200x200 tutorial.
     road = {{10, 24}, {76, 24}, {76, 120}, {176, 120}, {176, 176}};
     branches = {
         {{76, 24}, {140, 24}}, {{140, 24}, {176, 52}}, {{76, 120}, {30, 145}}, {{30, 145}, {60, 180}}};
@@ -65,6 +66,8 @@ Tutorial::Tutorial(Renderer& renderer, bool testVillage)
                            2,
                            L"행각승 · 혜담",
                            L"요괴 넷을 물리치고 장승에 부적을 붙이시오. 산길이 다시 열릴 것이오.");
+    if (villageTest)
+        CreateVillage();
     unsigned seed = 1729;
 
     for (int i = 0; i < (villageTest ? 10800 : 5400); ++i)
@@ -117,6 +120,8 @@ void Tutorial::Reset()
         {30, 28}, {36, 24}, {59, 27}, {72, 65}, {92, 119}, {128, 26}, {174, 140}, {32, 146}, {58, 176}};
     for (int i = 0; i < 9; ++i)
         animals.emplace_back(habitats[i], habitats[i], Point(1, 0), i % 3);
+    if (villageTest)
+        ResetVillage();
     ClearInput();
     Tell(L"등불이 켜진 마을에서 이장 만석을 찾아 대화하세요. [E]");
 }
@@ -138,7 +143,7 @@ int Tutorial::Kills() const
     int n = 0;
 
     for (const auto& e : enemies)
-        if (e.hp <= 0)
+        if (e.questTarget && e.hp <= 0)
             ++n;
     return n;
 }
@@ -147,6 +152,10 @@ bool Tutorial::Path(Point p, bool shortcut) const
 {
     if (villageTest)
     {
+        for (const auto& center : villageCenters)
+            if (Length(p - center) < 8)
+                return true;
+        // Connected grid roads across the expanded world, independent of the tutorial gate.
         const float x = std::fmod(std::abs(p.x - 24), 64.f);
         const float y = std::fmod(std::abs(p.y - 24), 64.f);
         if (std::min(x, 64 - x) < 3 || std::min(y, 64 - y) < 3)
@@ -260,6 +269,12 @@ void Tutorial::Key(unsigned char raw, bool down)
 
     if (key == 27)
     {
+        if (resetRequested)
+        {
+            resetRequested = false;
+            ClearInput();
+            return;
+        }
         if (dialog >= 0)
         {
             dialog = -1;
@@ -267,6 +282,19 @@ void Tutorial::Key(unsigned char raw, bool down)
         else if (!dead && !complete)
             paused = !paused;
         ClearInput();
+        return;
+    }
+
+    if (villageTest && key == 'n' && !dead && dialog < 0)
+    {
+        resetRequested = !resetRequested;
+        ClearInput();
+        return;
+    }
+    if (villageTest && resetRequested)
+    {
+        if (key == 13)
+            Reset();
         return;
     }
 
@@ -301,7 +329,7 @@ void Tutorial::Key(unsigned char raw, bool down)
         return;
     }
 
-    if (paused || dead || complete)
+    if (paused || dead || complete || resetRequested)
         return;
 
     if (key == 'e')
@@ -340,7 +368,8 @@ int Tutorial::NearbyResident() const
 
     for (size_t i = 0; i < residents.size(); ++i)
     {
-        if (residents[i].IsPendingDestroy())
+        if (residents[i].IsPendingDestroy() || residents[i].health <= 0 ||
+            residents[i].state == ResidentState::Combat)
             continue;
         float d = Length(PlayerLocation() - residents[i].GetActorLocation());
 
@@ -390,7 +419,8 @@ void Tutorial::Interact()
         else
         {
             dialog = -1;
-            complete = true;
+            complete = !villageTest;
+            villageReported = true;
             materials += 5;
             ClearInput();
         }
@@ -404,6 +434,12 @@ void Tutorial::Interact()
     {
         if (speaker == 0)
         {
+            if (villageTest && villageReported)
+            {
+                dialog = 10;
+                ClearInput();
+                return;
+            }
             dialog = quest >= 2 ? 2 : 0;
 
             if (quest == 1)
@@ -434,27 +470,29 @@ void Tutorial::Interact()
 
 void Tutorial::Attack()
 {
-    if (paused || dead || complete || dialog >= 0 || attackCD > 0 || quest == 0)
+    if (paused || dead || complete || resetRequested || dialog >= 0 || attackCD > 0 ||
+        (!villageTest && quest == 0))
         return;
 
     facing = Aim();
     slashDirection = facing;
-    slash = .2f;
     attackCD = .48f;
+
+    slash = .2f;
 
     for (auto& e : enemies)
         if (!e.IsPendingDestroy() && e.hp > 0 && Length(e.GetActorLocation() - PlayerLocation()) < 2.1f &&
             Dot(Unit(e.GetActorLocation() - PlayerLocation()), facing) > .05f)
         {
-            e.hp = std::max(0.f, e.hp - 25);
-            e.flash = .18f;
-
-            if (e.hp == 0)
-            {
-                ++materials;
-                Tell(L"요괴를 물리쳤습니다. 영혼 재료를 획득했습니다.");
-            }
+            DamageEnemy(e, 25);
         }
+
+    if (villageTest)
+        for (auto& resident : residents)
+            if (resident.Hostile() && resident.health > 0 &&
+                Length(resident.GetActorLocation() - PlayerLocation()) < 2.1f &&
+                Dot(Unit(resident.GetActorLocation() - PlayerLocation()), facing) > .05f)
+                DamageResident(resident, 25);
 
     for (auto& animal : animals)
         if (!animal.IsPendingDestroy() && animal.hp > 0 &&
@@ -469,7 +507,7 @@ void Tutorial::Attack()
 
 void Tutorial::Spell()
 {
-    if (spellCD > 0 || quest == 0)
+    if (spellCD > 0 || (!villageTest && quest == 0))
         return;
 
     facing = Aim();
@@ -496,7 +534,7 @@ void Tutorial::Update(float dt)
 {
     if (speaker >= 0 && residents[speaker].IsPendingDestroy())
         dialog = speaker = -1;
-    if (paused || dead || complete || dialog >= 0)
+    if (paused || dead || complete || resetRequested || dialog >= 0)
         return;
 
     elapsed += dt;
@@ -584,7 +622,7 @@ void Tutorial::UpdateAnimal(Animal& animal, float dt)
 
 void Tutorial::UpdateEnemy(Enemy& e, float dt)
 {
-    if (quest == 0)
+    if (!villageTest && quest == 0)
         return;
 
     auto decay = [dt](float& value)
@@ -594,6 +632,13 @@ void Tutorial::UpdateEnemy(Enemy& e, float dt)
 
     if (e.hp <= 0)
         return;
+    if (villageTest && (VillageSafe(PlayerLocation()) || Length(PlayerLocation() - e.home) > 14))
+    {
+        e.windup = 0;
+        if (Length(e.GetActorLocation() - e.home) > .3f)
+            Move(e, Unit(e.home - e.GetActorLocation()) * dt * 2);
+        return;
+    }
     decay(e.flash);
     decay(e.cooldown);
     float distance = Length(PlayerLocation() - e.GetActorLocation());
@@ -604,9 +649,11 @@ void Tutorial::UpdateEnemy(Enemy& e, float dt)
 
         if (e.windup <= 0)
         {
-            if (e.kind == 1)
+            if (e.kind == 1 && (!villageTest || VillageSight(e.GetActorLocation(), PlayerLocation())))
                 shots.emplace_back(e.GetActorLocation(), e.aim * 4.2f, 3.2f, true);
-            else if (distance < 2.3f && Dot(Unit(PlayerLocation() - e.GetActorLocation()), e.aim) > -.15f)
+            else if (distance < 2.3f &&
+                     (!villageTest || VillageSight(e.GetActorLocation(), PlayerLocation())) &&
+                     Dot(Unit(PlayerLocation() - e.GetActorLocation()), e.aim) > -.15f)
                 Hurt(e.kind == 2 ? 24.f : 16.f);
             e.cooldown = e.kind == 2 ? 1.6f : 2.1f;
         }
@@ -629,7 +676,7 @@ void Tutorial::UpdateEnemy(Enemy& e, float dt)
 
 void Tutorial::UpdateShot(Shot& shot, float dt)
 {
-    if (quest == 0)
+    if (!villageTest && quest == 0)
         return;
 
     shot.life -= dt;
@@ -639,7 +686,8 @@ void Tutorial::UpdateShot(Shot& shot, float dt)
     {
         shot.SetActorLocation(shot.GetActorLocation() + shot.velocity * (dt / steps));
 
-        if (!Walkable(shot.GetActorLocation()))
+        if (!Walkable(shot.GetActorLocation()) ||
+            (villageTest && shot.hostile && VillageSafe(shot.GetActorLocation())))
         {
             shot.life = 0;
             break;
@@ -658,16 +706,19 @@ void Tutorial::UpdateShot(Shot& shot, float dt)
                 if (!e.IsPendingDestroy() && e.hp > 0 &&
                     Length(shot.GetActorLocation() - e.GetActorLocation()) < .75f)
                 {
-                    e.hp = std::max(0.f, e.hp - 40);
-                    e.flash = .18f;
+                    DamageEnemy(e, 40);
                     shot.life = 0;
 
-                    if (e.hp == 0)
-                    {
-                        ++materials;
-                        Tell(L"요괴를 물리쳤습니다. 영혼 재료를 획득했습니다.");
-                    }
+                    break;
+                }
 
+        if (villageTest && !shot.hostile && shot.life > 0)
+            for (auto& resident : residents)
+                if (resident.Hostile() && resident.health > 0 &&
+                    Length(shot.GetActorLocation() - resident.GetActorLocation()) < .75f)
+                {
+                    DamageResident(resident, 40);
+                    shot.life = 0;
                     break;
                 }
 
@@ -699,6 +750,11 @@ void Tutorial::GroundDiamond(Point p, float radius, Color c)
 
 void Tutorial::Tree(const Prop& prop)
 {
+    if (villageTest)
+    {
+        r.Scenery(Project(prop.GetActorLocation()), prop.kind, prop.size);
+        return;
+    }
     Point p = Project(prop.GetActorLocation());
     float s = prop.size;
 
@@ -970,6 +1026,18 @@ void Tutorial::Wildlife(const Animal& animal)
 
 void Tutorial::Draw()
 {
+    if (villageTest)
+    {
+        int livingResidents = 0, livingEnemies = 0;
+        for (const auto& resident : residents)
+            if (!resident.IsPendingDestroy() && resident.health > 0)
+                ++livingResidents;
+        for (const auto& enemy : enemies)
+            if (!enemy.IsPendingDestroy() && enemy.hp > 0)
+                ++livingEnemies;
+        Profiler::Get().Record(ProfileMetric::VillageResidents, livingResidents);
+        Profiler::Get().Record(ProfileMetric::VillageEnemies, livingEnemies);
+    }
     r.Begin(Color(.055f, .085f, .10f));
     DrawActors(r,
                [this](Point location)
@@ -1035,6 +1103,11 @@ void Tutorial::DrawTerrain()
 
 void Tutorial::DrawResident(const Resident& resident)
 {
+    if (villageTest)
+    {
+        DrawVillageResident(resident);
+        return;
+    }
     Point p = Project(resident.GetActorLocation());
     r.Ellipse(p, 17, 7, Color(.01f, .02f, .025f, .5f));
     r.Person(p, resident.style, 0, 0);
@@ -1042,7 +1115,14 @@ void Tutorial::DrawResident(const Resident& resident)
 
 void Tutorial::DrawEnemy(const Enemy& e)
 {
-    DrawCharacter(e.GetActorLocation(), e.kind == 1 ? 3 : e.kind == 2 ? 4 : 2, e.flash);
+    if (e.human)
+        r.Person(Project(e.GetActorLocation()),
+                 e.kind == 1 ? 4 : 3,
+                 0,
+                 int(clock * 5) % 6 + 1,
+                 Color(.75f, .55f, .5f));
+    else
+        DrawCharacter(e.GetActorLocation(), e.kind == 1 ? 3 : e.kind == 2 ? 4 : 2, e.flash);
     Point p = Project(e.GetActorLocation(), 85);
     r.Rect(p.x - 19, p.y, 38, 4, Color(.08f, .08f, .09f));
     r.Rect(p.x - 19, p.y, 38 * e.hp / e.maxHp, 4, Color(.72f, .36f, .31f));
@@ -1132,7 +1212,11 @@ void Tutorial::Hud()
     float w = float(r.Width()), h = float(r.Height());
     r.Rect(0, 0, w, 96, Color(.025f, .045f, .055f, .96f));
     r.Rect(0, 94, w, 2, Color(.61f, .48f, .26f, .7f));
-    r.Text(22, 9, L"산그늘  ·  꺼진 장승의 봉인", Color(.93f, .8f, .52f), true);
+    r.Text(22,
+           9,
+           villageTest ? L"산그늘 · 솔내골 월드 테스트 (400×400)" : L"산그늘  ·  꺼진 장승의 봉인",
+           Color(.93f, .8f, .52f),
+           true);
     r.Rect(22, 44, 220, 12, Color(.19f, .15f, .15f));
     r.Rect(22, 44, 220 * hp / 100, 12, Color(.7f, .31f, .25f));
     wchar_t buffer[180];
@@ -1146,7 +1230,9 @@ void Tutorial::Hud()
     r.Text(330, 48, buffer, Color(.78f, .85f, .78f));
     swprintf_s(buffer, 180, L"요괴 %d / 4  ·  %02d:%02d", Kills(), int(elapsed) / 60, int(elapsed) % 60);
     r.Text(w - 205, 12, buffer);
-    const wchar_t* objective = quest == 0 ? L"01  이장 만석에게 말을 걸어 의뢰 받기 [E]"
+    const wchar_t* objective = villageTest && villageReported
+                                   ? L"의뢰 완료 · 주민들의 일과와 외곽을 자유롭게 탐험하세요"
+                               : quest == 0 ? L"01  이장 만석에게 말을 걸어 의뢰 받기 [E]"
                                : quest == 1 ? (Kills() < 4 ? L"02  숲길을 따라 요괴 네 마리 물리치기"
                                                            : L"03  장승 가까이에서 봉인 복구하기 [E]")
                                             : L"04  열린 지름길로 돌아가 이장에게 보고하기";
@@ -1205,7 +1291,7 @@ void Tutorial::Hud()
         r.Text(w * .5f - 204, h - 151, prompt, Color(1, .86f, .5f));
     }
 
-    if (nearby >= 0 && dialog < 0)
+    if (nearby >= 0 && dialog < 0 && !villageTest)
     {
         Point p = Project(residents[nearby].GetActorLocation(), 116);
         r.Text(p.x - 45, p.y, residents[nearby].name, Color(1, .83f, .45f));
@@ -1213,7 +1299,10 @@ void Tutorial::Hud()
 
     r.Rect(0, h - 106, w, 106, Color(.025f, .045f, .055f, .96f));
     r.Text(22, h - 98, L"WASD 이동   |   마우스 조준 · 왼쪽 클릭 공격   |   Q 부적   |   공백 회피");
-    r.Text(22, h - 72, L"E 대화·조사   |   R 회복약   |   Esc 일시정지");
+    r.Text(22,
+           h - 72,
+           villageTest ? L"E 대화·조사 | R 회복약 | N → Enter 테스트 초기화 | Esc 취소·일시정지"
+                       : L"E 대화·조사   |   R 회복약   |   Esc 일시정지");
 
     if (noticeTime > 0)
         r.Text(22, h - 39, notice, Color(.96f, .79f, .5f));
@@ -1237,12 +1326,14 @@ void Tutorial::Hud()
         {
             r.Text(w * .5f - 350,
                    h * .5f - 42,
-                   speaker == 1 && herbalGift ? L"약은 잘 챙기셨나요? 다치면 회복약 [R]을 사용하세요."
-                                              : residents[speaker].line);
+                   speaker == 1 && herbalGift
+                       ? L"약은 잘 챙기셨나요? 다치면 회복약 [R]을 사용하세요."
+                       : (villageTest ? ResidentSpeech(residents[speaker]) : residents[speaker].line));
             r.Text(w * .5f - 350,
                    h * .5f - 10,
                    speaker == 1 && !herbalGift ? L"대화를 마치면 회복약 두 개를 받고 체력을 회복합니다."
-                                               : L"마을 사람들의 이야기를 들으며 숲길을 탐험해 보세요.",
+                   : villageTest ? residents[speaker].personality + L" · " + residents[speaker].workLabel
+                                 : L"마을 사람들의 이야기를 들으며 숲길을 탐험해 보세요.",
                    Color(.75f, .82f, .74f));
         }
         else if (dialog == 0)
@@ -1272,27 +1363,30 @@ void Tutorial::Hud()
                Color(.96f, .79f, .5f));
     }
 
-    if (paused || dead || complete)
+    if (paused || dead || complete || resetRequested)
     {
         r.Rect(0, 0, w, h, Color(.015f, .025f, .035f, .8f));
         r.Rect(w * .5f - 310, h * .5f - 90, 620, 180, Color(.045f, .07f, .075f, .99f));
         r.Text(w * .5f - 275,
                h * .5f - 64,
-               complete ? L"봉인이 복구되었습니다"
-               : dead   ? L"숲에서 쓰러졌습니다"
-                        : L"잠시 쉬어 갑니다",
+               resetRequested ? L"마을 테스트를 초기화할까요?"
+               : complete     ? L"봉인이 복구되었습니다"
+               : dead         ? L"숲에서 쓰러졌습니다"
+                              : L"잠시 쉬어 갑니다",
                Color(.96f, .78f, .45f),
                true);
         r.Text(w * .5f - 275,
                h * .5f - 17,
-               complete ? L"의뢰 완료. 솔내골로 향하는 길이 다시 안전해졌습니다."
+               resetRequested ? L"NPC·적·의뢰·소지품을 처음 상태로 되돌립니다."
+               : complete     ? L"의뢰 완료. 솔내골로 향하는 길이 다시 안전해졌습니다."
                : dead ? L"마을에서 회복합니다. 완료한 의뢰 진행과 처치는 유지됩니다."
                       : L"일시정지 중에는 적과 야생동물도 움직이지 않습니다.");
         r.Text(w * .5f - 275,
                h * .5f + 33,
-               complete ? L"[Enter] 처음부터 다시 시작"
-               : dead   ? L"[Enter] 마을에서 다시 시작"
-                        : L"[Esc] 계속하기",
+               resetRequested ? L"[Enter] 초기화  [Esc] 취소"
+               : complete     ? L"[Enter] 처음부터 다시 시작"
+               : dead         ? L"[Enter] 마을에서 다시 시작"
+                              : L"[Esc] 계속하기",
                Color(.87f, .94f, .85f));
     }
 }
@@ -1345,6 +1439,7 @@ void Tutorial::ConfigureActors()
         {
             auto* actor = &resident;
             actor->AttachTo(characterRoot);
+
             actor->SetDrawFunction(
                 [this, actor](Renderer&)
                 {
@@ -1484,7 +1579,7 @@ void Tutorial::CreateRouteActors()
     gate->SetDrawFunction(
         [this, actor](Renderer&)
         {
-            if (quest >= 2)
+            if (quest >= 2 || villageTest)
                 return;
             Point p = Project(actor->GetActorLocation());
             r.Line(p + Point(-60, -26), p + Point(60, 26), 6, Color(.48f, .3f, .22f));

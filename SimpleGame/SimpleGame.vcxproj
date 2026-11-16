@@ -178,6 +178,7 @@
   <ItemGroup>
     <ClCompile Include="Renderer.cpp" />
     <ClCompile Include="Tutorial.cpp" />
+    <ClCompile Include="TutorialVillage.cpp" />
     <ClCompile Include="LevelOne.cpp" />
     <ClCompile Include="Scene.cpp" />
     <ClCompile Include="Actor.cpp" />

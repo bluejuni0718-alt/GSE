@@ -23,8 +23,33 @@ public:
     void ClearInput() override;
 
 private:
+    enum class ResidentProfile
+    {
+        Civilian,
+        Trader,
+        Guard,
+        TimidGuard,
+        Hunter,
+        Bandit,
+        Scout,
+        Robber
+    };
+    enum class ResidentState
+    {
+        Idle,
+        MoveRoute,
+        Work,
+        Talk,
+        Alert,
+        Flee,
+        Combat,
+        ReturnHome
+    };
+
     struct Enemy : Actor
     {
+        bool questTarget = true, human = false;
+        float respawn = 0;
         Point home, aim;
         int kind;
         float hp, maxHp, cooldown = 1, windup = 0, flash = 0;
@@ -69,8 +94,30 @@ private:
         {
         }
 
+        bool IsVisible() const override
+        {
+            return Actor::IsVisible() && health > 0;
+        }
+
         int style;
-        std::wstring name, line;
+        std::wstring name, line, personality, workLabel;
+        std::string contentId;
+        ResidentProfile profile = ResidentProfile::Civilian;
+        ResidentState state = ResidentState::Idle;
+        Point home, safePoint, workPoint, direction = Point(1, 0), goal, aim;
+        std::vector<Point> route, navigation;
+        size_t routeIndex = 0, pathIndex = 0;
+        std::weak_ptr<Actor> threat;
+        float health = 100, idleSeconds = 2, workSeconds = 4, speed = 1.6f;
+        float timer = 0, thinkTimer = 0, repathTimer = 0, cooldown = 0, windup = 0, phase = 0;
+        float warning = 0, threatRadius = 9, chaseLimit = 14;
+        bool walking = false, provoked = false;
+
+        bool Hostile() const
+        {
+            return profile == ResidentProfile::Bandit || profile == ResidentProfile::Scout ||
+                   profile == ResidentProfile::Robber;
+        }
     };
 
     struct Animal : Actor
@@ -88,6 +135,8 @@ private:
 
     bool villageTest = false;
     int mapSize = 200;
+    bool villageReported = false, resetRequested = false;
+    std::vector<Point> villageCenters;
     int terrainPathState = -1;
     Renderer& r;
     std::shared_ptr<Actor> playerActor;
@@ -126,6 +175,15 @@ private:
     Point slashDirection;
     std::wstring notice;
 
+    void CreateVillage();
+    void ResetVillage();
+    void DrawVillageResident(const Resident& resident);
+    const wchar_t* ResidentStateName(ResidentState state) const;
+    std::wstring ResidentSpeech(const Resident& resident) const;
+    bool VillageSafe(Point p) const;
+    bool VillageSight(Point a, Point b) const;
+    void DamageEnemy(Enemy& enemy, float damage, bool playerCredit = true);
+    void DamageResident(Resident& resident, float damage);
     void ConfigureActors();
     void CreateRouteActors();
     void UpdatePlayer(float dt);
