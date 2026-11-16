@@ -177,6 +177,7 @@ private:
 
     void CreateVillage();
     void ResetVillage();
+    void SpawnVillageEnemies();
     void UpdateResident(Resident& resident, float dt);
     void DrawVillageResident(const Resident& resident);
     const wchar_t* ResidentStateName(ResidentState state) const;

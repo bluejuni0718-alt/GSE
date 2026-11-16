@@ -631,7 +631,20 @@ void Tutorial::UpdateEnemy(Enemy& e, float dt)
     };
 
     if (e.hp <= 0)
+    {
+        if (villageTest && !e.questTarget)
+        {
+            decay(e.respawn);
+            if (e.respawn <= 0 && Length(PlayerLocation() - e.home) > 15)
+            {
+                e.SetActorLocation(e.home);
+                e.hp = e.maxHp;
+                e.windup = e.flash = 0;
+                e.cooldown = 2;
+            }
+        }
         return;
+    }
     if (villageTest && (VillageSafe(PlayerLocation()) || Length(PlayerLocation() - e.home) > 14))
     {
         e.windup = 0;

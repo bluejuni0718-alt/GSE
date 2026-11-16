@@ -476,8 +476,35 @@ void Tutorial::ResetVillage()
     }
     enemies[0].home = Point(82, 24);
     enemies[0].SetActorLocation(enemies[0].home);
+    SpawnVillageEnemies();
     r.ClearCachedGeometry();
     terrainPathState = -1;
+}
+
+void Tutorial::SpawnVillageEnemies()
+{
+    const Point camps[] = {{74, 46},
+                           {88, 88},
+                           {152, 24},
+                           {152, 88},
+                           {216, 24},
+                           {280, 88},
+                           {88, 216},
+                           {216, 280},
+                           {344, 344},
+                           {120, 56},
+                           {280, 152},
+                           {344, 280}};
+    const Point offsets[] = {{-2, -2}, {2, -2}, {-2, 2}, {2, 2}};
+    for (int camp = 0; camp < 12; ++camp)
+        for (int i = 0; i < 4; ++i)
+        {
+            const bool human = camp >= 9;
+            auto& enemy =
+                enemies.emplace_back(camps[camp] + offsets[i], human ? i % 2 : i % 3, human ? 90.f : 100.f);
+            enemy.questTarget = false;
+            enemy.human = human;
+        }
 }
 
 void Tutorial::DamageEnemy(Enemy& enemy, float damage, bool playerCredit)
@@ -489,6 +516,7 @@ void Tutorial::DamageEnemy(Enemy& enemy, float damage, bool playerCredit)
     if (enemy.hp > 0)
         return;
     enemy.windup = 0;
+    enemy.respawn = 22;
     if (playerCredit)
     {
         ++materials;
