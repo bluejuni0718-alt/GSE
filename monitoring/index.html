@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>산그늘 · 월드 모니터</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="dashboard.js" defer></script>
+</head>
+<body>
+  <header>
+    <div><p class="eyebrow">산그늘 · 실시간 관측</p><h1>월드 모니터</h1></div>
+    <div class="connection"><span id="connection" role="status">게임 상태 대기 중</span><p id="timestamp">초당 1회 JSON 수신</p></div>
+  </header>
+  <main>
+    <p id="notice" class="notice" role="status">게임을 실행하면 NPC와 마을 현황이 표시됩니다.</p>
+    <section><div class="section-heading"><h2>마을 현황</h2><p>분위기·소문은 현재 의뢰 및 NPC 상태 기반</p></div><div id="villages" class="villages"></div></section>
+    <section>
+      <div class="section-heading"><h2>NPC 상태</h2><p id="npc-summary">0명</p></div>
+
+      <div class="table-wrap"><table><thead><tr><th>인물 / 소속</th><th>상태</th><th>성격 / 작업</th><th>체력</th><th>위치 / 목적지</th><th>현재 대사</th></tr></thead><tbody id="npc-body"></tbody></table></div>
+      <p id="empty" hidden>조건에 맞는 NPC가 없습니다.</p>
+    </section>
+    <details><summary>수신 JSON 확인</summary><p id="metadata"></p><button id="download" disabled>현재 JSON 저장</button><pre id="json"></pre></details>
+  </main>
+  <footer>로컬 PC 전용 · JSON 전체 스냅샷 · 조회 전용 · 게임 상태 변경 없음</footer>
+</body>
+</html>
