@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import webbrowser
+from urllib.request import urlopen
 
 
 def open_browser(url):
@@ -50,6 +51,9 @@ def main():
 
         def do_GET(self):
             route = self.path.split("?", 1)[0]
+            if route == "/api/health":
+                self.respond(200, "application/json; charset=utf-8", b'{"service":"sangeuneul_monitor","version":1}')
+                return
             if route == "/api/state":
                 try:
                     # Close immediately: the game atomically replaces this file each second.
@@ -77,6 +81,17 @@ def main():
     try:
         server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     except OSError as error:
+        url = f"http://127.0.0.1:{args.port}/"
+        try:
+            with urlopen(url + "api/health", timeout=2) as response:
+                health = json.load(response)
+            if isinstance(health, dict) and health.get("service") == "sangeuneul_monitor":
+                if not args.no_browser:
+                    open_browser(url)
+                print(f"기존 모니터 서버 연결: {url}")
+                return
+        except (OSError, ValueError):
+            pass
         print(f"서버를 시작할 수 없습니다: {error}\n다른 포트는 --port 8900으로 지정하세요.")
         return
     server.daemon_threads = True
