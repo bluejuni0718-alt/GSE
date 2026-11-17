@@ -2,6 +2,7 @@
 #include "Tutorial.h"
 
 #include <Windows.h>
+#include <shellapi.h>
 
 #include <chrono>
 #include <fstream>
@@ -12,6 +13,56 @@
 
 namespace
 {
+    std::wstring FindMonitorServer(std::wstring directory)
+    {
+        for (int depth = 0; depth < 8 && !directory.empty(); ++depth)
+        {
+            const std::wstring candidate = directory + L"\\monitoring\\server.py";
+            const DWORD attributes = GetFileAttributesW(candidate.c_str());
+            if (attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY))
+                return candidate;
+            const size_t separator = directory.find_last_of(L"\\/");
+            if (separator == std::wstring::npos)
+                break;
+            directory.resize(separator);
+        }
+        return {};
+    }
+
+    void OpenMonitorOnce()
+    {
+        static bool attempted = false;
+        if (attempted)
+            return;
+        attempted = true;
+
+        wchar_t path[32768] = {};
+        std::wstring script;
+        DWORD length = GetModuleFileNameW(nullptr, path, 32768);
+        if (length > 0 && length < 32768)
+        {
+            std::wstring directory(path);
+            directory.resize(directory.find_last_of(L"\\/"));
+            script = FindMonitorServer(directory);
+        }
+        if (script.empty())
+        {
+            length = GetCurrentDirectoryW(32768, path);
+            if (length > 0 && length < 32768)
+                script = FindMonitorServer(path);
+        }
+        if (script.empty())
+        {
+            std::cerr << "[Monitor] monitoring/server.py not found. Run start-monitor.cmd manually.\n";
+            return;
+        }
+        const std::wstring arguments = L"-3 \"" + script + L"\"";
+        const auto result = reinterpret_cast<INT_PTR>(
+            ShellExecuteW(nullptr, L"open", L"py.exe", arguments.c_str(), nullptr, SW_HIDE));
+        if (result <= 32)
+            std::cerr << "[Monitor] Could not start Python. Run monitoring/start-monitor.cmd manually.\n";
+    }
+
     std::string JsonText(const std::wstring& text)
     {
         const int length =
@@ -190,4 +241,5 @@ void Tutorial::PublishMonitorSnapshot()
         DeleteFileW(temporary.c_str());
         return;
     }
+    OpenMonitorOnce();
 }

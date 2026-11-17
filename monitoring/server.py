@@ -9,6 +9,13 @@ import webbrowser
 
 
 def open_browser(url):
+    if os.name == "nt":
+        try:
+            # Use Windows' HTTP association instead of relying on Python browser discovery.
+            os.startfile(url)
+            return
+        except OSError:
+            pass
     if not webbrowser.open_new(url):
         print(f"브라우저 주소를 직접 열어 주세요: {url}", flush=True)
 
