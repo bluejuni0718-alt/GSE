@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Tutorial.h"
+#include "Profiler.h"
 
 #include <Windows.h>
 #include <shellapi.h>
@@ -100,11 +101,13 @@ void Tutorial::PublishMonitorSnapshot()
         now - monitorPublishedAt < std::chrono::seconds(1))
         return;
     monitorPublishedAt = now;
+    ProfileScope scope(ProfileMetric::MonitorSnapshotMs);
 
     wchar_t localData[32768] = {};
     const DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", localData, 32768);
     if (length == 0 || length >= 32768)
     {
+        Profiler::Get().Record(ProfileMetric::MonitorWriteFailures);
         return;
     }
     std::wstring directory = std::wstring(localData) + L"\\SimpleGame";
@@ -239,7 +242,9 @@ void Tutorial::PublishMonitorSnapshot()
     if (!written || !MoveFileExW(temporary.c_str(), destination.c_str(), MOVEFILE_REPLACE_EXISTING))
     {
         DeleteFileW(temporary.c_str());
+        Profiler::Get().Record(ProfileMetric::MonitorWriteFailures);
         return;
     }
+    Profiler::Get().Record(ProfileMetric::MonitorBytes, double(json.size()));
     OpenMonitorOnce();
 }

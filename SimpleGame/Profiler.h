@@ -53,6 +53,9 @@ enum class ProfileMetric
     NpcRepaths,
     VillageResidents,
     VillageEnemies,
+    MonitorSnapshotMs,
+    MonitorBytes,
+    MonitorWriteFailures,
     Count
 };
 
@@ -162,7 +165,10 @@ public:
                                       "npc_updates",
                                       "npc_repaths",
                                       "village_residents_alive",
-                                      "village_enemies_alive"};
+                                      "village_enemies_alive",
+                                      "cpu_monitor_snapshot_ms",
+                                      "monitor_snapshot_bytes",
+                                      "monitor_write_failures"};
         static_assert(sizeof(names) / sizeof(names[0]) == size_t(ProfileMetric::Count),
                       "Every metric needs a stable log name");
 
