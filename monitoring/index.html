@@ -14,10 +14,16 @@
   </header>
   <main>
     <p id="notice" class="notice" role="status">게임을 실행하면 NPC와 마을 현황이 표시됩니다.</p>
+    <section class="metrics" aria-label="전체 개체 수" id="metrics"></section>
     <section><div class="section-heading"><h2>마을 현황</h2><p>분위기·소문은 현재 의뢰 및 NPC 상태 기반</p></div><div id="villages" class="villages"></div></section>
     <section>
       <div class="section-heading"><h2>NPC 상태</h2><p id="npc-summary">0명</p></div>
-
+      <div class="filters">
+        <input id="search" type="search" placeholder="이름 · 성격 · 작업 검색" aria-label="NPC 검색">
+        <select id="village-filter" aria-label="마을 선택"><option value="">전체 소속</option></select>
+        <select id="state-filter" aria-label="상태 선택"><option value="">전체 상태</option></select>
+        <select id="side-filter" aria-label="성향 선택"><option value="">전체 성향</option><option value="friendly">비적대</option><option value="hostile">적대</option><option value="defeated">패배</option></select>
+      </div>
       <div class="table-wrap"><table><thead><tr><th>인물 / 소속</th><th>상태</th><th>성격 / 작업</th><th>체력</th><th>위치 / 목적지</th><th>현재 대사</th></tr></thead><tbody id="npc-body"></tbody></table></div>
       <p id="empty" hidden>조건에 맞는 NPC가 없습니다.</p>
     </section>

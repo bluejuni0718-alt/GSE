@@ -40,8 +40,19 @@ function renderNpcs()
 {
     if (!latest)
         return;
+    const search = ui("search").value.trim().toLocaleLowerCase();
+    const village = ui("village-filter").value;
+    const state = ui("state-filter").value;
+    const side = ui("side-filter").value;
     const names = new Map(latest.villages.map(v => [v.id, v.name]));
-    const visible = latest.npcs;
+    const visible = latest.npcs.filter(
+        n => (!search ||
+              [ n.name, n.personality, n.work, n.content_id ].join(" ").toLocaleLowerCase().includes(
+                  search)) &&
+             (!village || (n.village_id || "outside") === village) && (!state || n.state === state) &&
+             (!side || (side === "defeated"  ? !n.alive
+                        : side === "hostile" ? n.hostile
+                                             : !n.hostile)));
     const rows = visible.map(n => {
         const row = element("tr");
         const name = element("td");
@@ -72,6 +83,20 @@ function renderNpcs()
 function render(snapshot)
 {
     latest = snapshot;
+    const c = snapshot.counts;
+    const metrics = [
+        [ "전체 NPC", c.npc_total ],
+        [ "생존 NPC", c.npc_alive ],
+        [ "요괴", c.monsters_alive ],
+        [ "일반 산적", c.bandits_alive ],
+        [ "고유 적대 NPC", c.hostile_npc_alive ],
+        [ "야생 짐승", c.wildlife_alive ]
+    ];
+    ui("metrics").replaceChildren(...metrics.map(([ name, count ]) => {
+        const card = element("div", undefined, "metric");
+        card.append(element("strong", count), element("span", name));
+        return card;
+    }));
     ui("villages").replaceChildren(...snapshot.villages.map(v => {
         const card = element("article", undefined, "village");
         card.append(element("span", `인구 ${v.population}명`, "population"),
@@ -84,6 +109,8 @@ function render(snapshot)
         card.append(list, element("small", v.assessment_source));
         return card;
     }));
+    options("village-filter", [...snapshot.villages.map(v => [v.id, v.name]), [ "outside", "외곽 거점" ] ]);
+    options("state-filter", [...new Set(snapshot.npcs.map(n => n.state)) ].sort().map(s => [s, s]));
     renderNpcs();
     ui("json").textContent = JSON.stringify(snapshot, null, 2);
     ui("metadata").textContent = `장면 ${snapshot.scene} · 맵 ${snapshot.map_size}×${
@@ -93,8 +120,23 @@ function render(snapshot)
 
 function connection()
 {
-    ui("connection").textContent = latest ? "JSON 수신됨" : "게임 상태 대기 중";
-    ui("notice").textContent = latest ? "현재 수신한 월드 상태입니다." : "게임을 실행해 주세요.";
+    const age = latest ? Date.now() - latest.updated_at_unix_ms : Infinity;
+    const fresh = age < 5000 && Date.now() - receivedAt < 5000;
+    ui("connection").textContent = fresh    ? "● 연결됨"
+                                   : latest ? "● 수신 지연 / 게임 종료"
+                                            : "● 게임 상태 대기 중";
+    ui("connection").className = fresh ? "live" : "";
+    ui("timestamp").textContent =
+        latest ? `게임 갱신 ${new Date(latest.updated_at_unix_ms).toLocaleTimeString("ko-KR")} · ${
+                     Math.max(0, Math.floor(age / 1000))}초 전`
+               : "초당 1회 JSON 수신";
+    ui("notice").textContent =
+        !latest ? "게임을 실행하면 현황이 표시됩니다. 모니터는 마을 테스트와 튜토리얼을 지원합니다."
+        : !fresh ? "최신 게임 상태를 받지 못했습니다. 아래에는 마지막 수신 상태를 유지합니다."
+        : latest.simulation_paused
+            ? "게임이 일시정지·대화·메뉴 상태입니다. 마지막 시뮬레이션 상태를 계속 관측합니다."
+            : `실시간 관측 중 · 전투 가능 적 ${latest.counts.combat_units_alive} · 의뢰 대상 생존 ${
+                  latest.counts.quest_targets_alive}`;
 }
 
 async function poll()
@@ -127,6 +169,8 @@ async function poll()
     }
 }
 
+for (const id of ["search", "village-filter", "state-filter", "side-filter"])
+    ui(id).addEventListener("input", renderNpcs);
 ui("download").addEventListener("click", () => {
     if (!latest)
         return;
