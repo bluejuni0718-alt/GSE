@@ -44,6 +44,7 @@
     <ClCompile Include="SimpleGame.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
+    <ClCompile Include="TutorialMonitor.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="TutorialVillage.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Tutorial.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="LevelOne.cpp"><Filter>소스 파일</Filter></ClCompile>

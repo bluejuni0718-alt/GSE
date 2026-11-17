@@ -1039,6 +1039,7 @@ void Tutorial::Wildlife(const Animal& animal)
 
 void Tutorial::Draw()
 {
+    PublishMonitorSnapshot();
     if (villageTest)
     {
         int livingResidents = 0, livingEnemies = 0;

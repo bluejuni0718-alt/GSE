@@ -3,6 +3,7 @@
 #include "Scene.h"
 
 #include <vector>
+#include <chrono>
 #include <string>
 
 class Tutorial : public Scene
@@ -176,6 +177,9 @@ private:
     std::wstring notice;
 
     void CreateVillage();
+    void PublishMonitorSnapshot();
+    std::chrono::steady_clock::time_point monitorPublishedAt{};
+    unsigned long long monitorSequence = 0;
     void ResetVillage();
     void SpawnVillageEnemies();
     void UpdateResident(Resident& resident, float dt);
