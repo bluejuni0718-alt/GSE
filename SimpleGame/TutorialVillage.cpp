@@ -476,6 +476,7 @@ void Tutorial::ResetVillage()
         resident.interactionLabel.clear();
         resident.interactionTalking = false;
         resident.interactionSeconds = resident.interactionTimeout = 0;
+        resident.interactionCooldown = 4 + float(resident.GetActorId() % 3) * 4;
         resident.goal = resident.home;
     }
     enemies[0].home = Point(82, 24);
@@ -648,13 +649,14 @@ void Tutorial::EndResidentInteraction(Resident& resident, bool completed)
     {
         if (actor.state == ResidentState::Interact)
         {
-            actor.state = ResidentState::Idle;
-            actor.timer = actor.idleSeconds;
+            actor.state = actor.resumeState;
+            actor.timer = actor.resumeTimer;
         }
         actor.interactionPartner.reset();
         actor.interactionLabel.clear();
         actor.interactionTalking = false;
         actor.interactionSeconds = actor.interactionTimeout = 0;
+        actor.interactionCooldown = 25;
         actor.navigation.clear();
         actor.repathTimer = 0;
         actor.walking = false;
@@ -670,6 +672,8 @@ void Tutorial::EndResidentInteraction(Resident& resident, bool completed)
 
 void Tutorial::UpdateResidentInteractions(float dt)
 {
+    for (auto& resident : residents)
+        resident.interactionCooldown = std::max(0.f, resident.interactionCooldown - dt);
 
     for (auto& resident : residents)
     {
@@ -717,7 +721,7 @@ void Tutorial::UpdateResidentInteractions(float dt)
     const auto available = [this](const Resident* actor)
     {
         return actor && !actor->IsPendingDestroy() && actor->health > 0 && actor->IsTickEnabled() &&
-               !actor->Hostile() && actor->interactionLabel.empty() &&
+               !actor->Hostile() && actor->interactionLabel.empty() && actor->interactionCooldown <= 0 &&
                VillageSafe(actor->GetActorLocation()) &&
                (actor->state == ResidentState::Idle || actor->state == ResidentState::Work ||
                 actor->state == ResidentState::MoveRoute);
@@ -731,6 +735,8 @@ void Tutorial::UpdateResidentInteractions(float dt)
             continue;
         const auto start = [&pair](Resident& actor, Resident& peer, Point offset)
         {
+            actor.resumeState = actor.state;
+            actor.resumeTimer = actor.timer;
             actor.state = ResidentState::Interact;
             actor.interactionPartner = peer.shared_from_this();
             actor.interactionLabel = pair.label;
