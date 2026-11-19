@@ -1270,16 +1270,56 @@ void Tutorial::Hud()
         r.Line(mini({16, 24}), mini(ShrineLocation()), 2, Color(.9f, .75f, .39f));
 
     for (const auto& resident : residents)
-        if (!resident.IsPendingDestroy())
-            r.Ellipse(mini(resident.GetActorLocation()), 3, 3, Color(1, .77f, .33f));
+        if (!resident.IsPendingDestroy() && resident.health > 0)
+        {
+            const Point p = mini(resident.GetActorLocation());
+            if (resident.Hostile())
+            {
+                r.Quad(p + Point(0, -4),
+                       p + Point(4, 0),
+                       p + Point(0, 4),
+                       p + Point(-4, 0),
+                       Color(.02f, .03f, .03f));
+                r.Quad(p + Point(0, -3),
+                       p + Point(3, 0),
+                       p + Point(0, 3),
+                       p + Point(-3, 0),
+                       Color(1, .57f, .16f));
+            }
+            else
+            {
+                r.Ellipse(p, 3.3f, 3.3f, Color(.02f, .03f, .03f));
+                r.Ellipse(p, 2.3f, 2.3f, Color(1, .88f, .28f));
+            }
+        }
     if (!shrineActor->IsPendingDestroy())
-        r.Ellipse(mini(ShrineLocation()), 4, 4, Color(.4f, .9f, .75f));
+    {
+        const Point p = mini(ShrineLocation());
+        r.Ellipse(p, 5, 5, Color(.02f, .03f, .03f));
+        r.Rect(p.x - 1.5f, p.y - 4, 3, 8, Color(.3f, 1, .87f));
+        r.Rect(p.x - 4, p.y - 1.5f, 8, 3, Color(.3f, 1, .87f));
+    }
 
     for (const auto& e : enemies)
         if (!e.IsPendingDestroy() && e.hp > 0)
-            r.Ellipse(mini(e.home), 3, 3, Color(.85f, .34f, .27f));
-    r.Ellipse(mini(PlayerLocation()), 4, 4, Color(.92f, .97f, .93f));
-    r.Text(mx, my + 153, L"솔내골과 안개숲", Color(.77f, .83f, .74f));
+        {
+            const Point p = mini(e.GetActorLocation());
+            r.Triangle(p + Point(0, -4), p + Point(4, 3), p + Point(-4, 3), Color(.02f, .03f, .03f));
+            r.Triangle(p + Point(0, -3), p + Point(3, 2), p + Point(-3, 2), Color(1, .3f, .32f));
+        }
+    const Point playerMark = mini(PlayerLocation());
+    const Point arrow = Unit(facing);
+    const Point side(-arrow.y, arrow.x);
+    r.Triangle(playerMark + arrow * 6,
+               playerMark - arrow * 4 + side * 4,
+               playerMark - arrow * 4 - side * 4,
+               Color(.02f, .03f, .03f));
+    r.Triangle(playerMark + arrow * 5,
+               playerMark - arrow * 3 + side * 3,
+               playerMark - arrow * 3 - side * 3,
+               Color(1, 1, 1));
+    r.Text(mx, my + 149, L"● 주민  ◆ 적대", Color(1, .82f, .36f));
+    r.Text(mx, my + 167, L"▲ 몹    + 의뢰", Color(.88f, .91f, .87f));
     int nearby = NearbyResident();
     std::wstring prompt;
 
