@@ -44,7 +44,8 @@ private:
         Alert,
         Flee,
         Combat,
-        ReturnHome
+        ReturnHome,
+        Interact
     };
 
     struct Enemy : Actor
@@ -109,6 +110,12 @@ private:
         std::vector<Point> route, navigation;
         size_t routeIndex = 0, pathIndex = 0;
         std::weak_ptr<Actor> threat;
+        std::weak_ptr<Actor> interactionPartner;
+        std::wstring interactionLabel;
+        Point interactionPoint;
+        ResidentState resumeState = ResidentState::Idle;
+        float resumeTimer = 0, interactionSeconds = 0, interactionTimeout = 0, interactionCooldown = 0;
+        bool interactionTalking = false;
         float health = 100, idleSeconds = 2, workSeconds = 4, speed = 1.6f;
         float timer = 0, thinkTimer = 0, repathTimer = 0, cooldown = 0, windup = 0, phase = 0;
         float warning = 0, threatRadius = 9, chaseLimit = 14;
@@ -183,6 +190,8 @@ private:
     void ResetVillage();
     void SpawnVillageEnemies();
     void UpdateResident(Resident& resident, float dt);
+    void UpdateResidentInteractions(float dt);
+    void EndResidentInteraction(Resident& resident, bool completed);
     void DrawVillageResident(const Resident& resident);
     const wchar_t* ResidentStateName(ResidentState state) const;
     std::wstring ResidentSpeech(const Resident& resident) const;

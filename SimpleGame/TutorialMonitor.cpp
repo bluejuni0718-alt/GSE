@@ -199,7 +199,7 @@ void Tutorial::PublishMonitorSnapshot()
         const bool alive = resident.health > 0;
         const std::wstring state = !alive ? L"패배" : talking ? L"대화" : ResidentStateName(resident.state);
         static const char* states[] = {
-            "idle", "move_route", "work", "talk", "alert", "flee", "combat", "return_home"};
+            "idle", "move_route", "work", "talk", "alert", "flee", "combat", "return_home", "interact"};
         static const char* profiles[] = {
             "civilian", "trader", "guard", "timid_guard", "hunter", "bandit", "scout", "robber"};
         output << "{\"actor_id\":" << resident.GetActorId() << ",\"content_id\":"
@@ -225,6 +225,17 @@ void Tutorial::PublishMonitorSnapshot()
         JsonPosition(output, villageTest ? resident.home : resident.GetActorLocation());
         output << ",\"goal\":";
         JsonPosition(output, villageTest ? resident.goal : resident.GetActorLocation());
+        const auto partner = resident.interactionPartner.lock();
+        const auto peer = dynamic_cast<const Resident*>(partner.get());
+        output << ",\"interaction\":";
+        if (peer && !peer->IsPendingDestroy() && !resident.interactionLabel.empty())
+            output << "{\"partner_actor_id\":" << peer->GetActorId()
+                   << ",\"partner_name\":" << JsonText(peer->name)
+                   << ",\"label\":" << JsonText(resident.interactionLabel) << ",\"phase\":\""
+                   << (resident.interactionTalking ? "talking" : "approaching")
+                   << "\",\"remaining_seconds\":" << resident.interactionSeconds << '}';
+        else
+            output << "null";
         output << ",\"dialogue\":" << JsonText(villageTest ? ResidentSpeech(resident) : resident.line) << '}';
     }
     output << "]}";

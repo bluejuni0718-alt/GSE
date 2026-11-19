@@ -52,6 +52,10 @@ combat_units_alive는 요괴 + 일반 산적 + 고유 적대 NPC다. 현재 최�
 
 ## JSON 메시지 계약
 
+NPC 간 교류는 state_id=interact, state=교류로 표시한다. 기존 state_id 의미는 유지한다.
+npcs[].interaction은 교류하지 않을 때 null이고, 교류 중에는 partner_actor_id, partner_name, label, phase(approaching/talking), remaining_seconds를 제공한다.
+remaining_seconds는 만난 뒤의 3초 교류 시간이며 접근 중에는 3초로 유지한다. 브라우저 상태 열에서 상대와 단계를 확인한다.
+
 schema_version=1, message_type=world_snapshot. 기존 키의 의미를 변경할 때 스키마 버전을 올린다.
 
 | 필드 | 의미·단위 |

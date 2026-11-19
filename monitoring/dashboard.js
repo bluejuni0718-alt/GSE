@@ -65,6 +65,12 @@ function renderNpcs()
                            : [ "경계", "피신", "전투" ].includes(n.state) ? "badge danger"
                                                                           : "badge";
         status.append(element("span", n.state, badgeClass));
+        if (n.interaction)
+            status.append(element("small",
+                                  `${n.interaction.label} · ${n.interaction.partner_name} · ${
+                                      n.interaction.phase === "talking"
+                                          ? "대화"
+                                          : "접근"} ${n.interaction.remaining_seconds.toFixed(1)}초`));
         if (n.active === false)
             status.append(element("small", "비활성"));
         const work = element("td", n.personality || "—");

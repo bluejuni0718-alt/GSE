@@ -541,6 +541,8 @@ void Tutorial::Update(float dt)
     clock += dt;
     noticeTime = std::max(0.f, noticeTime - dt);
     TickActors(dt);
+    if (villageTest)
+        UpdateResidentInteractions(dt);
     shots.RemoveDestroyed();
     enemies.RemoveDestroyed();
     animals.RemoveDestroyed();

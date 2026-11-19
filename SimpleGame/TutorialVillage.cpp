@@ -472,6 +472,10 @@ void Tutorial::ResetVillage()
         resident.routeIndex = resident.pathIndex = 0;
         resident.navigation.clear();
         resident.threat.reset();
+        resident.interactionPartner.reset();
+        resident.interactionLabel.clear();
+        resident.interactionTalking = false;
+        resident.interactionSeconds = resident.interactionTimeout = 0;
         resident.goal = resident.home;
     }
     enemies[0].home = Point(82, 24);
@@ -636,6 +640,112 @@ void Tutorial::WalkResident(Resident& resident, Point target, float dt)
         resident.navigation.clear();
 }
 
+void Tutorial::EndResidentInteraction(Resident& resident, bool completed)
+{
+    const auto partner = resident.interactionPartner.lock();
+    const auto peer = dynamic_cast<Resident*>(partner.get());
+    const auto clear = [](Resident& actor)
+    {
+        if (actor.state == ResidentState::Interact)
+        {
+            actor.state = ResidentState::Idle;
+            actor.timer = actor.idleSeconds;
+        }
+        actor.interactionPartner.reset();
+        actor.interactionLabel.clear();
+        actor.interactionTalking = false;
+        actor.interactionSeconds = actor.interactionTimeout = 0;
+        actor.navigation.clear();
+        actor.repathTimer = 0;
+        actor.walking = false;
+    };
+    if (peer)
+    {
+        const auto reverse = peer->interactionPartner.lock();
+        if (reverse.get() == &resident)
+            clear(*peer);
+    }
+    clear(resident);
+}
+
+void Tutorial::UpdateResidentInteractions(float dt)
+{
+
+    for (auto& resident : residents)
+    {
+        if (resident.interactionLabel.empty())
+            continue;
+        const auto partner = resident.interactionPartner.lock();
+        auto* peer = dynamic_cast<Resident*>(partner.get());
+        if (!peer || resident.IsPendingDestroy() || peer->IsPendingDestroy())
+        {
+            EndResidentInteraction(resident, false);
+            continue;
+        }
+        if (resident.GetActorId() > peer->GetActorId())
+            continue;
+        const bool arrived = Distance(resident.GetActorLocation() - resident.interactionPoint) < .3f &&
+                             Distance(peer->GetActorLocation() - peer->interactionPoint) < .3f;
+        if (arrived)
+        {
+            resident.interactionTalking = peer->interactionTalking = true;
+            resident.interactionSeconds -= dt;
+            peer->interactionSeconds = resident.interactionSeconds;
+            if (resident.interactionSeconds <= 0)
+                EndResidentInteraction(resident, true);
+        }
+    }
+
+    struct Pair
+    {
+        const char* first;
+        const char* second;
+        Point meeting;
+        const wchar_t* label;
+    };
+
+    const Pair pairs[] = {{"NPC_GRAIN_MERCHANT", "NPC_PORTER", {48, 34}, L"물품 확인"},
+                          {"NPC_FARMER", "NPC_WOODCUTTER", {34, 44}, L"안부 대화"},
+                          {"NPC_GUARD", "NPC_GUARD_CAPTAIN", {60, 46}, L"순찰 보고"}};
+    const auto find = [this](const char* id) -> Resident*
+    {
+        for (auto& resident : residents)
+            if (resident.contentId == id)
+                return &resident;
+        return nullptr;
+    };
+    const auto available = [this](const Resident* actor)
+    {
+        return actor && !actor->IsPendingDestroy() && actor->health > 0 && actor->IsTickEnabled() &&
+               !actor->Hostile() && actor->interactionLabel.empty() &&
+               VillageSafe(actor->GetActorLocation()) &&
+               (actor->state == ResidentState::Idle || actor->state == ResidentState::Work ||
+                actor->state == ResidentState::MoveRoute);
+    };
+    for (const auto& pair : pairs)
+    {
+        auto* first = find(pair.first);
+        auto* second = find(pair.second);
+        if (!available(first) || !available(second) ||
+            Distance(first->GetActorLocation() - second->GetActorLocation()) > 12)
+            continue;
+        const auto start = [&pair](Resident& actor, Resident& peer, Point offset)
+        {
+            actor.state = ResidentState::Interact;
+            actor.interactionPartner = peer.shared_from_this();
+            actor.interactionLabel = pair.label;
+            actor.interactionPoint = pair.meeting + offset;
+            actor.interactionSeconds = 3;
+            actor.interactionTimeout = 15;
+            actor.interactionTalking = false;
+            actor.navigation.clear();
+            actor.repathTimer = 0;
+        };
+        start(*first, *second, Point(-.8f, 0));
+        start(*second, *first, Point(.8f, 0));
+    }
+}
+
 void Tutorial::UpdateResident(Resident& resident, float dt)
 {
     if (resident.health <= 0 || resident.IsPendingDestroy())
@@ -797,6 +907,20 @@ void Tutorial::UpdateResident(Resident& resident, float dt)
             resident.state = ResidentState::ReturnHome;
     }
 
+    if (resident.state == ResidentState::Interact)
+    {
+        const auto partner = resident.interactionPartner.lock();
+        if (!partner || partner->IsPendingDestroy())
+        {
+            EndResidentInteraction(resident, false);
+            return;
+        }
+        if (!resident.interactionTalking)
+            WalkResident(resident, resident.interactionPoint, dt);
+        resident.direction = Heading(partner->GetActorLocation() - resident.GetActorLocation());
+        return;
+    }
+
     if (resident.state == ResidentState::ReturnHome)
     {
         WalkResident(resident, resident.home, dt);
@@ -860,6 +984,8 @@ const wchar_t* Tutorial::ResidentStateName(ResidentState state) const
         return L"전투";
     case ResidentState::ReturnHome:
         return L"복귀";
+    case ResidentState::Interact:
+        return L"교류";
     }
     return L"대기";
 }
@@ -911,7 +1037,9 @@ void Tutorial::DrawVillageResident(const Resident& resident)
                resident.Hostile() ? Color(1, .55f, .4f) : Color(1, .85f, .55f));
         r.Text(p.x - 46,
                p.y - 98,
-               state == ResidentState::Work ? resident.workLabel : ResidentStateName(state),
+               state == ResidentState::Interact ? resident.interactionLabel
+               : state == ResidentState::Work   ? resident.workLabel
+                                                : ResidentStateName(state),
                Color(.7f, .85f, .8f));
     }
 }
