@@ -1260,11 +1260,26 @@ void Tutorial::Hud()
         return Point(mx + p.x * (148.f / mapSize), my + p.y * (148.f / mapSize));
     };
 
-    for (size_t i = 1; i < road.size(); ++i)
-        r.Line(mini(road[i - 1]), mini(road[i]), 3, Color(.64f, .57f, .4f));
+    if (villageTest)
+        for (int axis = 24; axis < mapSize - 4; axis += 64)
+        {
+            r.Line(mini(Point(float(axis), 6)),
+                   mini(Point(float(axis), float(mapSize - 4))),
+                   1,
+                   Color(.57f, .61f, .49f));
+            r.Line(mini(Point(4, float(axis))),
+                   mini(Point(float(mapSize - 4), float(axis))),
+                   1,
+                   Color(.57f, .61f, .49f));
+        }
 
-    for (const auto& branch : branches)
-        r.Line(mini(branch.first), mini(branch.second), 2, Color(.44f, .51f, .39f));
+    for (size_t i = 1; i < road.size(); ++i)
+        r.Line(mini(road[i - 1]), mini(road[i]), 3, Color(.84f, .78f, .59f));
+
+    // Only actual road branches; appended NPC work routes are not minimap roads.
+    const size_t roadBranches = villageTest ? std::min(size_t(4), branches.size()) : branches.size();
+    for (size_t i = 0; i < roadBranches; ++i)
+        r.Line(mini(branches[i].first), mini(branches[i].second), 2, Color(.65f, .70f, .55f));
 
     if (quest >= 2)
         r.Line(mini({16, 24}), mini(ShrineLocation()), 2, Color(.9f, .75f, .39f));
