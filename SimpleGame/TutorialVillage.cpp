@@ -681,13 +681,22 @@ void Tutorial::UpdateResidentInteractions(float dt)
             continue;
         const auto partner = resident.interactionPartner.lock();
         auto* peer = dynamic_cast<Resident*>(partner.get());
-        if (!peer || resident.IsPendingDestroy() || peer->IsPendingDestroy())
+        if (!peer || resident.IsPendingDestroy() || peer->IsPendingDestroy() || resident.health <= 0 ||
+            peer->health <= 0 || !resident.IsTickEnabled() || !peer->IsTickEnabled() ||
+            resident.state != ResidentState::Interact || peer->state != ResidentState::Interact)
         {
             EndResidentInteraction(resident, false);
             continue;
         }
         if (resident.GetActorId() > peer->GetActorId())
             continue;
+        resident.interactionTimeout -= dt;
+        peer->interactionTimeout = resident.interactionTimeout;
+        if (resident.interactionTimeout <= 0)
+        {
+            EndResidentInteraction(resident, false);
+            continue;
+        }
         const bool arrived = Distance(resident.GetActorLocation() - resident.interactionPoint) < .3f &&
                              Distance(peer->GetActorLocation() - peer->interactionPoint) < .3f;
         if (arrived)
@@ -857,6 +866,8 @@ void Tutorial::UpdateResident(Resident& resident, float dt)
         const bool guard = resident.profile == ResidentProfile::Guard;
         if (danger)
         {
+            if (!resident.interactionLabel.empty())
+                EndResidentInteraction(resident, false);
             if (guard && Distance(threat->GetActorLocation() - resident.home) < resident.chaseLimit)
             {
                 resident.state = ResidentState::Combat;

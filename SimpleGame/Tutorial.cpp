@@ -430,6 +430,9 @@ void Tutorial::Interact()
 
     speaker = NearbyResident();
 
+    if (villageTest && speaker >= 0 && !residents[speaker].interactionLabel.empty())
+        EndResidentInteraction(residents[speaker], false);
+
     if (speaker >= 0)
     {
         if (speaker == 0)
