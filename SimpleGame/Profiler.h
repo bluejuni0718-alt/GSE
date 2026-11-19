@@ -56,6 +56,11 @@ enum class ProfileMetric
     MonitorSnapshotMs,
     MonitorBytes,
     MonitorWriteFailures,
+    NpcInteractionMs,
+    NpcInteractionsStarted,
+    NpcInteractionsCompleted,
+    NpcInteractionsCancelled,
+    NpcInteractionPairs,
     Count
 };
 
@@ -168,7 +173,12 @@ public:
                                       "village_enemies_alive",
                                       "cpu_monitor_snapshot_ms",
                                       "monitor_snapshot_bytes",
-                                      "monitor_write_failures"};
+                                      "monitor_write_failures",
+                                      "cpu_npc_interaction_ms",
+                                      "npc_interactions_started",
+                                      "npc_interactions_completed",
+                                      "npc_interactions_cancelled",
+                                      "npc_interaction_pairs"};
         static_assert(sizeof(names) / sizeof(names[0]) == size_t(ProfileMetric::Count),
                       "Every metric needs a stable log name");
 

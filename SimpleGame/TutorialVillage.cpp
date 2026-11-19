@@ -668,10 +668,13 @@ void Tutorial::EndResidentInteraction(Resident& resident, bool completed)
             clear(*peer);
     }
     clear(resident);
+    Profiler::Get().Record(completed ? ProfileMetric::NpcInteractionsCompleted
+                                     : ProfileMetric::NpcInteractionsCancelled);
 }
 
 void Tutorial::UpdateResidentInteractions(float dt)
 {
+    ProfileScope scope(ProfileMetric::NpcInteractionMs);
     for (auto& resident : residents)
         resident.interactionCooldown = std::max(0.f, resident.interactionCooldown - dt);
 
@@ -758,7 +761,13 @@ void Tutorial::UpdateResidentInteractions(float dt)
         };
         start(*first, *second, Point(-.8f, 0));
         start(*second, *first, Point(.8f, 0));
+        Profiler::Get().Record(ProfileMetric::NpcInteractionsStarted);
     }
+    int participants = 0;
+    for (const auto& resident : residents)
+        if (resident.state == ResidentState::Interact)
+            ++participants;
+    Profiler::Get().Record(ProfileMetric::NpcInteractionPairs, participants / 2);
 }
 
 void Tutorial::UpdateResident(Resident& resident, float dt)
