@@ -62,6 +62,27 @@ namespace
         }
     }
 
+    void Pointer(GLFWwindow*, double x, double y, bool attack)
+    {
+        if (game)
+            game->Mouse(int(x), int(y), attack);
+    }
+
+    void Keyboard(GLFWwindow*, int key, int, int action, int)
+    {
+        if (!game || action == GLFW_REPEAT)
+            return;
+        if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z)
+            key = 'a' + key - GLFW_KEY_A;
+        else if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER)
+            key = 13;
+        else if (key == GLFW_KEY_ESCAPE)
+            key = 27;
+        else if (key < 32 || key > 126)
+            return;
+        game->Key(static_cast<unsigned char>(key), action == GLFW_PRESS);
+    }
+
     void Tick()
     {
         if (!game)
@@ -173,6 +194,26 @@ int main(int argc, char** argv)
         game = new Tutorial(*renderer, villageMode);
     else
         game = new LevelOne(*renderer);
+    glfwSetKeyCallback(window, Keyboard);
+    glfwSetFramebufferSizeCallback(window,
+                                   [](GLFWwindow*, int w, int h)
+                                   {
+                                       if (w > 0 && h > 0)
+                                           renderer->Resize(w, h);
+                                   });
+    glfwSetCursorPosCallback(window,
+                             [](GLFWwindow* win, double x, double y)
+                             {
+                                 Pointer(win, x, y, false);
+                             });
+    glfwSetMouseButtonCallback(window,
+                               [](GLFWwindow* win, int button, int action, int)
+                               {
+                                   double x, y;
+                                   glfwGetCursorPos(win, &x, &y);
+                                   Pointer(
+                                       win, x, y, button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS);
+                               });
     lastTick = std::chrono::steady_clock::now();
     Profiler::Get().SetScene(villageMode ? "village_test" : tutorialMode ? "tutorial" : "level_one");
     nextTick = lastTick + framePeriod;
