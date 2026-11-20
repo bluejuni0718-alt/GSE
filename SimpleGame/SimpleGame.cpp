@@ -11,7 +11,9 @@ but WITHOUT ANY WARRANTY.
 #include "Renderer.h"
 #include "Tutorial.h"
 #include "LevelOne.h"
-#include "Dependencies/freeglut.h"
+#define GLFW_INCLUDE_NONE
+#include "Dependencies/glfw-src/include/GLFW/glfw3.h"
+#include <windows.h>
 
 #include <iostream>
 #include <chrono>
@@ -23,6 +25,7 @@ but WITHOUT ANY WARRANTY.
 
 namespace
 {
+    GLFWwindow* window = nullptr;
     Renderer* renderer = nullptr;
     Scene* game = nullptr;
     std::chrono::steady_clock::time_point lastTick;
@@ -33,7 +36,7 @@ namespace
 
     void Close()
     {
-        // Free GL objects while FreeGLUT still has a current context.
+        // Free GL objects while GLFW still has a current context.
         delete game;
         game = nullptr;
         delete renderer;
@@ -52,56 +55,14 @@ namespace
             renderer->EndGpuProfile();
             {
                 ProfileScope scope(ProfileMetric::SwapMs);
-                glutSwapBuffers();
+                glfwSwapBuffers(window);
             }
             Profiler::Get().SetViewport(renderer->Width(), renderer->Height());
             Profiler::Get().FinishFrame(renderer->GetFrameDrawCalls());
         }
     }
 
-    void Resize(int w, int h)
-    {
-        if (w < 960 || h < 640)
-        {
-            glutReshapeWindow(std::max(w, 960), std::max(h, 640));
-            return;
-        }
-
-        if (renderer)
-            renderer->Resize(w, h);
-    }
-
-    void KeyDown(unsigned char key, int, int)
-    {
-        if (game)
-            game->Key(key, true);
-    }
-
-    void KeyUp(unsigned char key, int, int)
-    {
-        if (game)
-            game->Key(key, false);
-    }
-
-    void Mouse(int button, int state, int x, int y)
-    {
-        if (game)
-            game->Mouse(x, y, button == GLUT_LEFT_BUTTON && state == GLUT_DOWN);
-    }
-
-    void Motion(int x, int y)
-    {
-        if (game)
-            game->Mouse(x, y);
-    }
-
-    void Entry(int state)
-    {
-        if (game && state == GLUT_LEFT)
-            game->ClearInput();
-    }
-
-    void Tick(int)
+    void Tick()
     {
         if (!game)
             return;
@@ -119,14 +80,12 @@ namespace
             ProfileScope scope(ProfileMetric::UpdateMs);
             game->Update(std::min(dt, .05f));
         }
-        glutPostRedisplay();
+
         nextTick += framePeriod;
         const auto scheduledAt = Profiler::Clock::now();
         // Rebase an overrun rather than waiting a whole extra period or running catch-up updates.
         if (nextTick <= scheduledAt)
             nextTick = scheduledAt;
-        const auto waitMs = std::chrono::duration<double, std::milli>(nextTick - scheduledAt).count();
-        glutTimerFunc(static_cast<unsigned>(std::max(1.0, std::ceil(waitMs))), Tick, 0);
     }
 }
 
@@ -155,19 +114,25 @@ int main(int argc, char** argv)
         }
     }
 
-    glutInit(&argc, argv);
-    glutInitContextVersion(3, 3);
-
-    // Preserve the existing context profile; the Korean UI uses font textures.
-    glutInitContextProfile(GLUT_COMPATIBILITY_PROFILE);
-    glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA);
-    glutInitWindowSize(1280, 800);
-    glutCreateWindow("Sangeuneul");
-    SetWindowTextW(GetActiveWindow(),
-                   villageMode    ? L"산그늘 · 솔내골 월드 테스트"
-                   : tutorialMode ? L"산그늘 · 솔내골 튜토리얼"
-                                  : L"산그늘 · 제1지역 안개 사냥터");
-    glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
+    if (!glfwInit())
+        return 1;
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_COMPAT_PROFILE);
+    window = glfwCreateWindow(1280,
+                              800,
+                              villageMode    ? "산그늘 · 솔내골 월드 테스트"
+                              : tutorialMode ? "산그늘 · 솔내골 튜토리얼"
+                                             : "산그늘 · 제1지역 안개 사냥터",
+                              nullptr,
+                              nullptr);
+    if (!window)
+    {
+        glfwTerminate();
+        return 1;
+    }
+    glfwMakeContextCurrent(window);
+    glfwSetWindowSizeLimits(window, 960, 640, GLFW_DONT_CARE, GLFW_DONT_CARE);
     glewExperimental = GL_TRUE;
     GLenum result = glewInit();
 
@@ -208,20 +173,18 @@ int main(int argc, char** argv)
         game = new Tutorial(*renderer, villageMode);
     else
         game = new LevelOne(*renderer);
-    glutIgnoreKeyRepeat(1);
-    glutDisplayFunc(Render);
-    glutReshapeFunc(Resize);
-    glutKeyboardFunc(KeyDown);
-    glutKeyboardUpFunc(KeyUp);
-    glutMouseFunc(Mouse);
-    glutPassiveMotionFunc(Motion);
-    glutMotionFunc(Motion);
-    glutEntryFunc(Entry);
-    glutCloseFunc(Close);
     lastTick = std::chrono::steady_clock::now();
     Profiler::Get().SetScene(villageMode ? "village_test" : tutorialMode ? "tutorial" : "level_one");
     nextTick = lastTick + framePeriod;
-    glutTimerFunc(17, Tick, 0);
-    glutMainLoop();
+    while (!glfwWindowShouldClose(window))
+    {
+        glfwPollEvents();
+        Tick();
+        Render();
+        glfwWaitEventsTimeout(1.0 / 60.0);
+    }
+    Close();
+    glfwDestroyWindow(window);
+    glfwTerminate();
     return 0;
 }

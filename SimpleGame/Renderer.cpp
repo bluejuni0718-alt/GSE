@@ -1,8 +1,8 @@
-﻿#include "stdafx.h"
+#include "stdafx.h"
 #include "Renderer.h"
 #include "AssetCache.h"
 #include "Profiler.h"
-#include "Dependencies/freeglut.h"
+#include <windows.h>
 
 #include <fstream>
 #include <sstream>
