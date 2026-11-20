@@ -237,9 +237,14 @@ int main(int argc, char** argv)
     while (!glfwWindowShouldClose(window))
     {
         glfwPollEvents();
+        const double wait = std::chrono::duration<double>(nextTick - Profiler::Clock::now()).count();
+        if (wait > 0)
+        {
+            glfwWaitEventsTimeout(wait);
+            continue;
+        }
         Tick();
         Render();
-        glfwWaitEventsTimeout(1.0 / 60.0);
     }
     Close();
     glfwDestroyWindow(window);
