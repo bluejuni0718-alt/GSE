@@ -62,10 +62,13 @@ namespace
         }
     }
 
-    void Pointer(GLFWwindow*, double x, double y, bool attack)
+    void Pointer(GLFWwindow* handle, double x, double y, bool attack)
     {
-        if (game)
-            game->Mouse(int(x), int(y), attack);
+        int w, h, fw, fh;
+        glfwGetWindowSize(handle, &w, &h);
+        glfwGetFramebufferSize(handle, &fw, &fh);
+        if (game && w > 0 && h > 0)
+            game->Mouse(int(x * fw / w), int(y * fh / h), attack);
     }
 
     void Keyboard(GLFWwindow*, int key, int, int action, int)
@@ -164,7 +167,9 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    renderer = new Renderer(1280, 800);
+    int fw, fh;
+    glfwGetFramebufferSize(window, &fw, &fh);
+    renderer = new Renderer(fw, fh);
 
     if (!renderer->IsInitialized())
     {
@@ -213,6 +218,18 @@ int main(int argc, char** argv)
                                    glfwGetCursorPos(win, &x, &y);
                                    Pointer(
                                        win, x, y, button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS);
+                               });
+    glfwSetCursorEnterCallback(window,
+                               [](GLFWwindow*, int entered)
+                               {
+                                   if (!entered)
+                                       game->ClearInput();
+                               });
+    glfwSetWindowFocusCallback(window,
+                               [](GLFWwindow*, int focused)
+                               {
+                                   if (!focused)
+                                       game->ClearInput();
                                });
     lastTick = std::chrono::steady_clock::now();
     Profiler::Get().SetScene(villageMode ? "village_test" : tutorialMode ? "tutorial" : "level_one");
