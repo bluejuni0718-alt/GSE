@@ -303,8 +303,11 @@
   </ItemGroup>
   <Target Name="CopyTutorialShaders" AfterTargets="Build">
     <ItemGroup>
+      <GameAssets Include="$(ProjectDir)Assets\**\*" />
       <TutorialShaders Include="$(ProjectDir)Shaders\*.vs;$(ProjectDir)Shaders\*.fs" />
     </ItemGroup>
+    <Copy SourceFiles="$(ProjectDir)Dependencies/runtime/$(Platform)/glew32.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(GameAssets)" DestinationFiles="@(GameAssets->'$(OutDir)Assets\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(TutorialShaders)" DestinationFolder="$(OutDir)Shaders" SkipUnchangedFiles="true" />
   </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

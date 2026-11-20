@@ -67,3 +67,9 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+
+# Runtime dependencies distributed with the Windows solution
+!SimpleGame/Dependencies/runtime/Win32/glew32.dll
+!SimpleGame/Dependencies/runtime/x64/glew32.dll
+!SimpleGame/Dependencies/glew32.lib
+!SimpleGame/Dependencies/x64/glew32.lib
