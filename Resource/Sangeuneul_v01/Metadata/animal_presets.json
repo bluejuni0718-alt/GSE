@@ -1,0 +1,32 @@
+[
+  {
+    "id": "Tiger",
+    "rig_family": "felid_v1",
+    "compatible_parts": "same species scale only",
+    "suggested_role": "dangerous"
+  },
+  {
+    "id": "Wolf",
+    "rig_family": "canid_v1",
+    "compatible_parts": "same species scale only",
+    "suggested_role": "dangerous"
+  },
+  {
+    "id": "VillageDog",
+    "rig_family": "canid_v1",
+    "compatible_parts": "same species scale only",
+    "suggested_role": "gentle"
+  },
+  {
+    "id": "Stag",
+    "rig_family": "cervid_v1",
+    "compatible_parts": "same species scale only",
+    "suggested_role": "neutral"
+  },
+  {
+    "id": "Doe",
+    "rig_family": "cervid_v1",
+    "compatible_parts": "same species scale only",
+    "suggested_role": "gentle"
+  }
+]
