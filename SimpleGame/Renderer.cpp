@@ -255,6 +255,7 @@ Renderer::Renderer(int w, int h)
     CreateMaterials();
     CreatePeople();
     CreateScenery();
+    CreateModels();
     activeTexture = white;
 }
 
@@ -265,7 +266,7 @@ Renderer::~Renderer()
     for (auto& entry : labels)
         glDeleteTextures(1, &entry.second.texture);
 
-    for (GLuint t : {white, materials, people, scenery})
+    for (GLuint t : {white, materials, people, scenery, modelTexture})
         if (t)
             glDeleteTextures(1, &t);
 
@@ -537,6 +538,61 @@ void Renderer::ImageQuad(
 void Renderer::MaterialQuad(Point a, Point b, Point c, Point d, Material m, float u, float v, Color tint)
 {
     ImageQuad(a, b, c, d, materials, {0, 0}, {u, v}, tint, float(m));
+}
+
+void Renderer::CreateModels()
+{
+    wchar_t executable[32768] = {};
+    const DWORD length = GetModuleFileNameW(nullptr, executable, 32768);
+    if (!length || length >= 32768)
+        return;
+
+    std::wstring folder(executable, length);
+    folder.resize(folder.find_last_of(L"/\\") + 1);
+    folder += L"Assets/Models/";
+    std::ifstream manifest((folder + L"models.txt").c_str());
+    std::map<std::string, int> slots;
+    std::string id;
+    while (std::getline(manifest, id))
+    {
+        if (!id.empty() && id.back() == '\r')
+            id.pop_back();
+        if (id.empty() || slots.size() >= 32 || slots.count(id))
+            return;
+        const int index = static_cast<int>(slots.size());
+        slots.emplace(id, index);
+    }
+    if (slots.empty())
+        return;
+
+    std::vector<unsigned char> pixels(224 * 4 * 224 * 32 * 4);
+    std::ifstream input((folder + L"models.rgba").c_str(), std::ios::binary);
+    if (!input.read(reinterpret_cast<char*>(pixels.data()), pixels.size()) ||
+        input.peek() != std::char_traits<char>::eof())
+        return;
+
+    modelTexture = Texture(224 * 4, 224 * 32, pixels.data());
+    if (modelTexture)
+        modelSlots = std::move(slots);
+}
+
+bool Renderer::ModelSprite(Point foot, const std::string& id, int direction, float size, Color tint)
+{
+    const auto found = modelSlots.find(id);
+    if (!modelTexture || found == modelSlots.end())
+        return false;
+
+    direction = std::max(0, std::min(3, direction));
+    const float row = static_cast<float>(found->second);
+    ImageQuad(foot + Point(-.5f, -.9f) * size,
+              foot + Point(.5f, -.9f) * size,
+              foot + Point(.5f, .1f) * size,
+              foot + Point(-.5f, .1f) * size,
+              modelTexture,
+              {direction / 4.f, row / 32.f},
+              {(direction + 1) / 4.f, (row + 1) / 32.f},
+              tint);
+    return true;
 }
 
 void Renderer::Person(Point p, int style, int direction, int frame, Color tint)

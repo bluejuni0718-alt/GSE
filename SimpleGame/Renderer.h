@@ -115,6 +115,10 @@ public:
                     Point uv0 = Point(0, 0),
                     Point uv1 = Point(1, 1));
 
+    // Returns false when the optional baked Blender asset is unavailable.
+    bool ModelSprite(
+        Point foot, const std::string& id, int direction, float size, Color tint = Color(1, 1, 1));
+
     void Person(Point foot, int style, int direction, int frame, Color tint = Color(1, 1, 1));
     void Text(
         float x, float y, const std::wstring& text, Color color = Color(.9f, .91f, .85f), bool large = false);
@@ -186,5 +190,8 @@ private:
                    float material = -1);
     void CreateMaterials();
     void CreatePeople();
+    void CreateModels();
+    GLuint modelTexture = 0;
+    std::map<std::string, int> modelSlots;
     void CreateScenery();
 };
