@@ -1,0 +1,114 @@
+{
+  "schema": 1,
+  "fps": 30,
+  "units": "meter",
+  "blend_up": "+Z",
+  "blend_forward": "-Y",
+  "gltf_up": "+Y",
+  "humanoid": {
+    "height_without_hair_m": 1.8,
+    "head_height_m": 0.257,
+    "proportion": "7 heads",
+    "bind": "HUM_Bind_A",
+    "neutral": "HUM_Neutral",
+    "rig": "human_v1"
+  },
+  "locomotion": {
+    "mode": "in_place",
+    "phase_start": "left foot begins stance",
+    "walk_to_run": {
+      "duration_seconds": [
+        0.12,
+        0.2
+      ],
+      "phase_sync": "normalized cyclic phase; align left stance event, not raw frame numbers",
+      "note": "Contact phases differ between walk and run; blend duration alone does not prevent sliding."
+    },
+    "idle_to_walk": {
+      "duration_seconds": [
+        0.15,
+        0.22
+      ]
+    },
+    "turn": {
+      "duration_seconds": [
+        0.12,
+        0.2
+      ],
+      "root_yaw": "controller owned",
+      "note": "Turn clips are anticipation/weight-shift overlays; apply actor yaw externally. No baked 90-degree root rotation."
+    },
+    "attack": {
+      "entry_seconds": 0.1,
+      "exit_seconds": 0.18,
+      "human_slash": {
+        "anticipation_frames": [
+          1,
+          10
+        ],
+        "suggested_contact_frames": [
+          11,
+          18
+        ],
+        "recovery_frames": [
+          19,
+          31
+        ]
+      },
+      "events_are": "authoring suggestions, not game hit logic"
+    }
+  },
+  "gaits": {
+    "human_walk": {
+      "frames": [
+        1,
+        33
+      ],
+      "stride_m": 0.34,
+      "duty": 0.62,
+      "speed_m_s": 0.5141129032258065
+    },
+    "human_run": {
+      "frames": [
+        1,
+        23
+      ],
+      "stride_m": 0.65,
+      "duty": 0.42,
+      "speed_m_s": 2.110389610389611
+    },
+    "quadruped_walk": {
+      "frames": [
+        1,
+        37
+      ],
+      "phase_offsets": {
+        "hind.L": 0,
+        "front.L": 0.25,
+        "hind.R": 0.5,
+        "front.R": 0.75
+      },
+      "duty": 0.68
+    },
+    "quadruped_run": {
+      "frames": [
+        1,
+        25
+      ],
+      "phase_offsets": {
+        "hind.L": 0,
+        "hind.R": 0.12,
+        "front.L": 0.48,
+        "front.R": 0.6
+      },
+      "duty": 0.43
+    }
+  },
+  "loop_sampling": "last frame duplicates first; do not hold duplicate endpoint twice",
+  "compatibility": {
+    "human": "match bone names, rest matrices, units, origin and weights; no independent part scaling",
+    "animals": "swap only within same species rig/rest pose; family label does not guarantee retargeting across sizes",
+    "architecture": "2m bay, 0.5m grid; meshes exported at local assembly origin"
+  },
+  "status": "v01 authored starter pack; runtime blending and collision not tested"
+}

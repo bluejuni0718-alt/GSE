@@ -1,0 +1,409 @@
+{
+  "schema": 1,
+  "blender": "5.2.2 LTS",
+  "assets": [
+    {
+      "name": "PLAYER",
+      "triangles": 1252,
+      "vertices": 694,
+      "meshes": 17
+    },
+    {
+      "name": "NPC_ELDER",
+      "triangles": 1140,
+      "vertices": 622,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_HERBALIST",
+      "triangles": 1072,
+      "vertices": 586,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_FARMER",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_PEDDLER",
+      "triangles": 1072,
+      "vertices": 586,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_WOODCUTTER",
+      "triangles": 1108,
+      "vertices": 606,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_MONK",
+      "triangles": 936,
+      "vertices": 512,
+      "meshes": 13
+    },
+    {
+      "name": "NPC_YUNJAE",
+      "triangles": 1108,
+      "vertices": 606,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_INNKEEPER",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_SMITH",
+      "triangles": 1108,
+      "vertices": 606,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_POTTER",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_WEAVER",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_GRAIN_MERCHANT",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_CLOTH_MERCHANT",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_PORTER",
+      "triangles": 1072,
+      "vertices": 586,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_HUNTER",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_FISHER",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_SCHOLAR",
+      "triangles": 1140,
+      "vertices": 622,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_GUARD_CAPTAIN",
+      "triangles": 1088,
+      "vertices": 598,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_GUARD",
+      "triangles": 1088,
+      "vertices": 598,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_SHAMAN",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_TEMPLE_MONK",
+      "triangles": 936,
+      "vertices": 512,
+      "meshes": 13
+    },
+    {
+      "name": "NPC_BANDIT_LEADER",
+      "triangles": 1088,
+      "vertices": 598,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_BANDIT_SCOUT",
+      "triangles": 1088,
+      "vertices": 598,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_BANDIT_DESERTER",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_HOARDER",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_GRAVE_ROBBER",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "Tiger",
+      "triangles": 1200,
+      "vertices": 672,
+      "meshes": 36
+    },
+    {
+      "name": "Wolf",
+      "triangles": 920,
+      "vertices": 504,
+      "meshes": 22
+    },
+    {
+      "name": "VillageDog",
+      "triangles": 920,
+      "vertices": 504,
+      "meshes": 22
+    },
+    {
+      "name": "Stag",
+      "triangles": 1104,
+      "vertices": 620,
+      "meshes": 34
+    },
+    {
+      "name": "Doe",
+      "triangles": 968,
+      "vertices": 536,
+      "meshes": 26
+    },
+    {
+      "name": "Wall_Plain_2m",
+      "triangles": 156,
+      "vertices": 88,
+      "meshes": 1
+    },
+    {
+      "name": "Wall_Window_2m",
+      "triangles": 268,
+      "vertices": 168,
+      "meshes": 1
+    },
+    {
+      "name": "Wall_DoorFrame_2m",
+      "triangles": 60,
+      "vertices": 40,
+      "meshes": 1
+    },
+    {
+      "name": "Door_Leaf",
+      "triangles": 88,
+      "vertices": 52,
+      "meshes": 1
+    },
+    {
+      "name": "Floor_2x2m",
+      "triangles": 96,
+      "vertices": 64,
+      "meshes": 1
+    },
+    {
+      "name": "Foundation_2x2m",
+      "triangles": 44,
+      "vertices": 24,
+      "meshes": 1
+    },
+    {
+      "name": "Roof_Tile_2m",
+      "triangles": 472,
+      "vertices": 286,
+      "meshes": 1
+    },
+    {
+      "name": "Roof_Thatch_2m",
+      "triangles": 472,
+      "vertices": 286,
+      "meshes": 1
+    },
+    {
+      "name": "Fence_2m",
+      "triangles": 48,
+      "vertices": 32,
+      "meshes": 1
+    },
+    {
+      "name": "Table",
+      "triangles": 92,
+      "vertices": 56,
+      "meshes": 1
+    },
+    {
+      "name": "Stool",
+      "triangles": 60,
+      "vertices": 40,
+      "meshes": 1
+    },
+    {
+      "name": "Onggi_Jar",
+      "triangles": 144,
+      "vertices": 84,
+      "meshes": 1
+    },
+    {
+      "name": "Water_Bucket",
+      "triangles": 60,
+      "vertices": 40,
+      "meshes": 1
+    },
+    {
+      "name": "Rice_Sack",
+      "triangles": 80,
+      "vertices": 42,
+      "meshes": 1
+    },
+    {
+      "name": "Firewood",
+      "triangles": 144,
+      "vertices": 84,
+      "meshes": 1
+    },
+    {
+      "name": "Lantern",
+      "triangles": 84,
+      "vertices": 56,
+      "meshes": 1
+    },
+    {
+      "name": "Jangseung_Seal",
+      "triangles": 120,
+      "vertices": 78,
+      "meshes": 1
+    },
+    {
+      "name": "Seal_Stone",
+      "triangles": 44,
+      "vertices": 28,
+      "meshes": 1
+    },
+    {
+      "name": "Water_Channel_2m",
+      "triangles": 100,
+      "vertices": 56,
+      "meshes": 1
+    },
+    {
+      "name": "Shrine_Altar",
+      "triangles": 56,
+      "vertices": 32,
+      "meshes": 1
+    },
+    {
+      "name": "Pine_A",
+      "triangles": 204,
+      "vertices": 116,
+      "meshes": 1
+    },
+    {
+      "name": "Broadleaf_A",
+      "triangles": 184,
+      "vertices": 110,
+      "meshes": 1
+    },
+    {
+      "name": "DeadTree_A",
+      "triangles": 96,
+      "vertices": 58,
+      "meshes": 1
+    },
+    {
+      "name": "Bush_A",
+      "triangles": 60,
+      "vertices": 36,
+      "meshes": 1
+    },
+    {
+      "name": "Grass_Clump",
+      "triangles": 32,
+      "vertices": 64,
+      "meshes": 1
+    },
+    {
+      "name": "River_Reeds",
+      "triangles": 324,
+      "vertices": 198,
+      "meshes": 1
+    },
+    {
+      "name": "Herb_Patch",
+      "triangles": 160,
+      "vertices": 96,
+      "meshes": 1
+    },
+    {
+      "name": "Rock_1",
+      "triangles": 20,
+      "vertices": 12,
+      "meshes": 1
+    },
+    {
+      "name": "Rock_2",
+      "triangles": 20,
+      "vertices": 12,
+      "meshes": 1
+    },
+    {
+      "name": "Rock_3",
+      "triangles": 20,
+      "vertices": 12,
+      "meshes": 1
+    },
+    {
+      "name": "Ground_Earth_2m",
+      "triangles": 12,
+      "vertices": 8,
+      "meshes": 1
+    },
+    {
+      "name": "Ground_Moss_2m",
+      "triangles": 12,
+      "vertices": 8,
+      "meshes": 1
+    },
+    {
+      "name": "Ground_Sand_2m",
+      "triangles": 12,
+      "vertices": 8,
+      "meshes": 1
+    },
+    {
+      "name": "River_Straight_2m",
+      "triangles": 336,
+      "vertices": 210,
+      "meshes": 1
+    },
+    {
+      "name": "River_Bend_2m",
+      "triangles": 336,
+      "vertices": 210,
+      "meshes": 1
+    }
+  ],
+  "checks": []
+}
