@@ -1034,7 +1034,8 @@ void Tutorial::DrawVillageResident(const Resident& resident)
     const int frame = resident.windup > 0 ? 7 : resident.walking ? 1 + int(resident.phase) % 6 : 0;
     const Color tint = resident.Hostile() ? Color(.85f, .60f, .55f) : Color(1, 1, 1);
     r.Ellipse(p, 17, 7, Color(.01f, .02f, .025f, .5f));
-    r.Person(p, resident.style, Facing(direction), frame, tint);
+    if (!r.ModelSprite(p, resident.contentId, Facing(direction), 96, tint))
+        r.Person(p, resident.style, Facing(direction), frame, tint);
     if (state == ResidentState::Work)
     {
         const float motion = std::sin(clock * 5) * 5;
