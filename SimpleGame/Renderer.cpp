@@ -15,6 +15,32 @@
 
 namespace
 {
+    // Override just the Blender-generated cells after loading or generating the base atlas.
+    void ApplyWorldProps(std::vector<unsigned char>& atlas)
+    {
+        constexpr int cell = 224;
+        constexpr int pitch = cell * 7 * 4;
+        wchar_t executable[32768] = {};
+        const DWORD length = GetModuleFileNameW(nullptr, executable, 32768);
+        if (!length || length >= 32768)
+            return;
+        std::wstring folder(executable, length);
+        folder.resize(folder.find_last_of(L"/\\") + 1);
+        const wchar_t* names[] = {L"Pine_A.rgba", L"Rock_1.rgba"};
+        std::vector<unsigned char> pixels(cell * cell * 4);
+        for (int slot = 0; slot < 2; ++slot)
+        {
+            const std::wstring file = folder + L"Assets/Scenery/" + names[slot];
+            std::ifstream input(file.c_str(), std::ios::binary);
+            if (!input.read(reinterpret_cast<char*>(pixels.data()), pixels.size()) ||
+                input.peek() != std::char_traits<char>::eof())
+                continue;
+            for (int row = 0; row < cell; ++row)
+                std::memcpy(atlas.data() + row * pitch + slot * cell * 4,
+                            pixels.data() + row * cell * 4, cell * 4);
+        }
+    }
+
     std::string ReadShader(const wchar_t* name)
     {
         wchar_t exe[32768] = {};
@@ -881,6 +907,7 @@ void Renderer::CreateScenery()
 
     if (AssetCache::Load(L"scenery-v2.rgba", 224 * 7, 224, cached))
     {
+        ApplyWorldProps(cached);
         scenery = Texture(224 * 7, 224, cached.data());
         return;
     }
@@ -960,5 +987,6 @@ void Renderer::CreateScenery()
 
     auto pixels = sheet.Pixels();
     AssetCache::Save(L"scenery-v2.rgba", sheet.width, sheet.height, pixels);
+    ApplyWorldProps(pixels);
     scenery = Texture(sheet.width, sheet.height, pixels.data());
 }
