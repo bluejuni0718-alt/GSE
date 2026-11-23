@@ -1,0 +1,312 @@
+[
+  {
+    "id": "PLAYER",
+    "name_ko": "퇴마사",
+    "parts": [
+      "Body_Common",
+      "Head_Oval",
+      "Outfit_Indigo",
+      "Hair_Topknot",
+      "Hat_Gat",
+      "Prop_Sword",
+      "Prop_Talisman"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_ELDER",
+    "name_ko": "만석",
+    "parts": [
+      "Body_Common",
+      "Head_Oval",
+      "Outfit_Hemp",
+      "Hair_Topknot",
+      "Hat_Gat"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_HERBALIST",
+    "name_ko": "연화",
+    "parts": [
+      "Body_Common",
+      "Head_Broad",
+      "Outfit_Moss",
+      "Hair_Bun",
+      "Prop_Basket"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_FARMER",
+    "name_ko": "돌쇠",
+    "parts": [
+      "Body_Common",
+      "Head_Slim",
+      "Outfit_Hemp",
+      "Hair_Topknot"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_PEDDLER",
+    "name_ko": "덕수",
+    "parts": [
+      "Body_Common",
+      "Head_Oval",
+      "Outfit_Rust",
+      "Hair_Topknot",
+      "Prop_Basket"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_WOODCUTTER",
+    "name_ko": "길상",
+    "parts": [
+      "Body_Common",
+      "Head_Broad",
+      "Outfit_Hemp",
+      "Hair_Topknot",
+      "Prop_Axe"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_MONK",
+    "name_ko": "혜담",
+    "parts": [
+      "Body_Common",
+      "Head_Slim",
+      "Outfit_Monk"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_YUNJAE",
+    "name_ko": "윤재",
+    "parts": [
+      "Body_Common",
+      "Head_Oval",
+      "Outfit_Hemp",
+      "Hair_Topknot",
+      "Prop_Axe"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_INNKEEPER",
+    "name_ko": "옥분",
+    "parts": [
+      "Body_Common",
+      "Head_Broad",
+      "Outfit_Rust",
+      "Hair_Bun"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_SMITH",
+    "name_ko": "덕봉",
+    "parts": [
+      "Body_Common",
+      "Head_Slim",
+      "Outfit_Indigo",
+      "Hair_Topknot",
+      "Prop_Axe"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_POTTER",
+    "name_ko": "순덕",
+    "parts": [
+      "Body_Common",
+      "Head_Oval",
+      "Outfit_Hemp",
+      "Hair_Bun"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_WEAVER",
+    "name_ko": "막례",
+    "parts": [
+      "Body_Common",
+      "Head_Broad",
+      "Outfit_Moss",
+      "Hair_Bun"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_GRAIN_MERCHANT",
+    "name_ko": "창수",
+    "parts": [
+      "Body_Common",
+      "Head_Slim",
+      "Outfit_Hemp",
+      "Hair_Topknot"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_CLOTH_MERCHANT",
+    "name_ko": "미연",
+    "parts": [
+      "Body_Common",
+      "Head_Oval",
+      "Outfit_Rust",
+      "Hair_Bun"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_PORTER",
+    "name_ko": "두칠",
+    "parts": [
+      "Body_Common",
+      "Head_Broad",
+      "Outfit_Hemp",
+      "Hair_Topknot",
+      "Prop_Basket"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_HUNTER",
+    "name_ko": "무진",
+    "parts": [
+      "Body_Common",
+      "Head_Slim",
+      "Outfit_Moss",
+      "Hair_Topknot"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_FISHER",
+    "name_ko": "복남",
+    "parts": [
+      "Body_Common",
+      "Head_Oval",
+      "Outfit_Hemp",
+      "Hair_Topknot"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_SCHOLAR",
+    "name_ko": "문서방",
+    "parts": [
+      "Body_Common",
+      "Head_Broad",
+      "Outfit_Indigo",
+      "Hair_Topknot",
+      "Hat_Gat"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_GUARD_CAPTAIN",
+    "name_ko": "강필",
+    "parts": [
+      "Body_Common",
+      "Head_Slim",
+      "Outfit_Indigo",
+      "Hair_Topknot",
+      "Prop_Sword"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_GUARD",
+    "name_ko": "석구",
+    "parts": [
+      "Body_Common",
+      "Head_Oval",
+      "Outfit_Indigo",
+      "Hair_Topknot",
+      "Prop_Sword"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_SHAMAN",
+    "name_ko": "월선",
+    "parts": [
+      "Body_Common",
+      "Head_Broad",
+      "Outfit_Rust",
+      "Hair_Bun"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_TEMPLE_MONK",
+    "name_ko": "도윤",
+    "parts": [
+      "Body_Common",
+      "Head_Slim",
+      "Outfit_Monk"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_BANDIT_LEADER",
+    "name_ko": "독수",
+    "parts": [
+      "Body_Common",
+      "Head_Oval",
+      "Outfit_Rust",
+      "Hair_Topknot",
+      "Prop_Sword"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_BANDIT_SCOUT",
+    "name_ko": "칠복",
+    "parts": [
+      "Body_Common",
+      "Head_Broad",
+      "Outfit_Moss",
+      "Hair_Topknot",
+      "Prop_Sword"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_BANDIT_DESERTER",
+    "name_ko": "만돌",
+    "parts": [
+      "Body_Common",
+      "Head_Slim",
+      "Outfit_Hemp",
+      "Hair_Topknot"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_HOARDER",
+    "name_ko": "장두",
+    "parts": [
+      "Body_Common",
+      "Head_Oval",
+      "Outfit_Indigo",
+      "Hair_Topknot"
+    ],
+    "rig": "human_v1"
+  },
+  {
+    "id": "NPC_GRAVE_ROBBER",
+    "name_ko": "흑노",
+    "parts": [
+      "Body_Common",
+      "Head_Broad",
+      "Outfit_Moss",
+      "Hair_Topknot"
+    ],
+    "rig": "human_v1"
+  }
+]
