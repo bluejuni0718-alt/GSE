@@ -810,6 +810,9 @@ void Tutorial::Tree(const Prop& prop)
 void Tutorial::House(Point world)
 {
     Point p = Project(world);
+    if (r.ModelSprite(p, "Example_House", 0, 224))
+        return;
+
     r.Ellipse(p + Point(6, 8), 115, 38, Color(.015f, .025f, .028f, .5f));
 
     // Stone plinth, plaster walls, exposed beams and patterned paper windows.
@@ -989,6 +992,9 @@ void Tutorial::Wildlife(const Animal& animal)
 
     float gait = std::sin(animal.phase) * 4;
     r.Ellipse(p, animal.kind == 1 ? 12.f : 23.f, 8, Color(.015f, .025f, .02f, .38f));
+
+    if (animal.kind == 0 && r.ModelSprite(p, "Stag", SpriteDirection(animal.direction), 100))
+        return;
 
     if (animal.kind == 1)
     { // Mountain hare: long ears, hindquarters, white tail.

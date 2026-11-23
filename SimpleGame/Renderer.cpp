@@ -946,6 +946,9 @@ void Renderer::CreatePeople()
 
 void Renderer::Scenery(Point foot, int kind, float scale, Color tint)
 {
+    if (kind == 2 && ModelSprite(foot, "Example_House", 0, 224 * scale, tint))
+        return;
+
     kind = std::max(0, std::min(6, kind));
     ImageQuad(foot + Point(-112, -202) * scale,
               foot + Point(112, -202) * scale,
