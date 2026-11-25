@@ -1,4 +1,4 @@
-﻿#include "stdafx.h"
+#include "stdafx.h"
 #include "LevelOne.h"
 #include "Profiler.h"
 
@@ -831,6 +831,20 @@ void LevelOne::DrawPlayer()
     Point p = Project(PlayerLocation());
 
     renderer.Ellipse(p, 17, 8, Color(.015f, .02f, .02f, .5f));
+    const bool attacking = attackCooldown > 0;
+    const auto motion = attacking ? Renderer::Motion::Attack
+                        : moving  ? Renderer::Motion::Walk
+                                  : Renderer::Motion::Idle;
+    const float phase = attacking ? 1 - attackCooldown / .42f : walkPhase / 6.f;
+    if (renderer.AnimatedModel(p,
+                               "PLAYER",
+                               Direction(attacking ? slashDirection : facing),
+                               motion,
+                               phase,
+                               128,
+                               invincible > 0 ? Color(1, .7f, .65f) : Color(1, 1, 1)))
+        return;
+
     int frame = slashTime > 0 ? 7 : moving ? 1 + int(walkPhase) % 6 : 0;
     renderer.Person(p,
                     0,

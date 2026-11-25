@@ -976,6 +976,23 @@ void Tutorial::DrawCharacter(Point world, int kind, float flash)
             }
     }
 
+    if (kind == 0)
+    {
+        const bool attacking = attackCD > 0;
+        const auto motion = attacking ? Renderer::Motion::Attack
+                            : moving  ? Renderer::Motion::Walk
+                                      : Renderer::Motion::Idle;
+        const float phase = attacking ? 1 - attackCD / .48f : walkPhase / 6.f;
+        if (r.AnimatedModel(p,
+                            "PLAYER",
+                            SpriteDirection(attacking ? slashDirection : facing),
+                            motion,
+                            phase,
+                            128,
+                            flash > 0 ? Color(1, .65f, .55f) : Color(1, 1, 1)))
+            return;
+    }
+
     r.Person(p, style, SpriteDirection(direction), frame, flash > 0 ? Color(1, .65f, .55f) : Color(1, 1, 1));
 }
 

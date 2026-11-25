@@ -689,8 +689,14 @@ void Renderer::Person(Point p, int style, int direction, int frame, Color tint)
 {
     const char* modelIds[] = {
         "PLAYER", "NPC_ELDER", "NPC_HERBALIST", "NPC_BANDIT_LEADER", "NPC_BANDIT_SCOUT"};
-    if (style >= 0 && style < 5 && ModelSprite(p, modelIds[style], direction, 96, tint))
-        return;
+    if (style >= 0 && style < 5)
+    {
+        const Motion motion = frame == 0 ? Motion::Idle : frame == 7 ? Motion::Attack : Motion::Walk;
+        if (AnimatedModel(
+                p, modelIds[style], direction, motion, frame == 7 ? .5f : (frame - 1) / 6.f, 128, tint) ||
+            ModelSprite(p, modelIds[style], direction, 96, tint))
+            return;
+    }
 
     style = std::max(0, std::min(6, style));
     direction = std::max(0, std::min(3, direction));
