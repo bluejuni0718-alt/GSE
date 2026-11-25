@@ -590,6 +590,7 @@ void Tutorial::UpdatePlayer(float dt)
 
 void Tutorial::UpdateAnimal(Animal& animal, float dt)
 {
+    animal.walking = false;
     auto decay = [dt](float& value)
     {
         value = std::max(0.f, value - dt);
@@ -621,6 +622,7 @@ void Tutorial::UpdateAnimal(Animal& animal, float dt)
             animal.SetActorLocation(next);
             animal.direction = direction;
             animal.phase += speed * dt * 5;
+            animal.walking = true;
         }
     }
 }
@@ -1010,6 +1012,21 @@ void Tutorial::Wildlife(const Animal& animal)
     float gait = std::sin(animal.phase) * 4;
     r.Ellipse(p, animal.kind == 1 ? 12.f : 23.f, 8, Color(.015f, .025f, .02f, .38f));
 
+    const char* animalModels[] = {"Stag", "Hare", "WildBoar", "Tiger", "Wolf", "VillageDog", "Doe"};
+    const float animalSizes[] = {128, 72, 112, 128, 112, 96, 120};
+    if (animal.kind >= 0 && animal.kind < 7)
+    {
+        const auto motion = !animal.walking   ? Renderer::Motion::Idle
+                            : animal.fear > 0 ? Renderer::Motion::Run
+                                              : Renderer::Motion::Walk;
+        if (r.AnimatedModel(p,
+                            animalModels[animal.kind],
+                            SpriteDirection(animal.direction),
+                            motion,
+                            animal.phase / 6.2831853f,
+                            animalSizes[animal.kind]))
+            return;
+    }
     if (animal.kind == 0 && r.ModelSprite(p, "Stag", SpriteDirection(animal.direction), 100))
         return;
 

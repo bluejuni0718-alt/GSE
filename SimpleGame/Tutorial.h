@@ -139,6 +139,7 @@ private:
         int kind;
         size_t wanderIndex = 0;
         float phase = 0, fear = 0, hp = 60;
+        bool walking = false;
     };
 
     bool villageTest = false;
