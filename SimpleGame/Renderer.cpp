@@ -256,12 +256,15 @@ Renderer::Renderer(int w, int h)
     CreatePeople();
     CreateScenery();
     CreateModels();
+    CreateAnimations();
     activeTexture = white;
 }
 
 Renderer::~Renderer()
 {
     ClearCachedGeometry();
+    for (GLuint texture : animationTextures)
+        glDeleteTextures(1, &texture);
     glDeleteQueries(GLsizei(gpuQueries.size()), gpuQueries.data());
     for (auto& entry : labels)
         glDeleteTextures(1, &entry.second.texture);
@@ -574,6 +577,93 @@ void Renderer::CreateModels()
     modelTexture = Texture(224 * 4, 224 * 32, pixels.data());
     if (modelTexture)
         modelSlots = std::move(slots);
+}
+
+void Renderer::CreateAnimations()
+{
+    wchar_t executable[32768] = {};
+    const DWORD length = GetModuleFileNameW(nullptr, executable, 32768);
+    if (!length || length >= 32768)
+        return;
+
+    std::wstring folder(executable, length);
+    folder.resize(folder.find_last_of(L"/\\") + 1);
+    folder += L"Assets/Animations/";
+    std::ifstream manifest((folder + L"animations.txt").c_str());
+    int version = 0, count = 0;
+    if (!(manifest >> version >> count) || version != 2 || count <= 0 || count > 64)
+        return;
+
+    std::map<std::string, int> slots;
+    for (int i = 0; i < count; ++i)
+    {
+        std::string id;
+        if (!(manifest >> id) || !slots.emplace(id, i).second)
+            return;
+    }
+    std::vector<GLuint> textures;
+    std::uint64_t bytes = 0;
+    for (int page = 0; page < (count + 7) / 8; ++page)
+    {
+        const int height = 96 * 4 * std::min(8, count - page * 8);
+        std::vector<unsigned char> pixels(3072 * height * 4);
+        std::ifstream input((folder + L"page" + std::to_wstring(page) + L".rgba").c_str(), std::ios::binary);
+        if (!input.read(reinterpret_cast<char*>(pixels.data()), pixels.size()) ||
+            input.peek() != std::char_traits<char>::eof())
+        {
+            for (GLuint texture : textures)
+                glDeleteTextures(1, &texture);
+            return;
+        }
+        const GLuint texture = Texture(3072, height, pixels.data());
+        GLint uploadedWidth = 0;
+        glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &uploadedWidth);
+        if (!texture || uploadedWidth != 3072)
+        {
+            if (texture)
+                glDeleteTextures(1, &texture);
+            for (GLuint previous : textures)
+                glDeleteTextures(1, &previous);
+            return;
+        }
+        textures.push_back(texture);
+        bytes += pixels.size();
+    }
+    animationTextures = std::move(textures);
+    animationSlots = std::move(slots);
+    animationTextureBytes = bytes;
+}
+
+bool Renderer::AnimatedModel(
+    Point foot, const std::string& id, int direction, Motion motion, float phase, float size, Color tint)
+{
+    const auto found = animationSlots.find(id);
+    if (found == animationSlots.end())
+    {
+        return false;
+    }
+
+    const int slot = found->second;
+    const int page = slot / 8;
+    const int rows = 4 * std::min(8, static_cast<int>(animationSlots.size()) - page * 8);
+    direction = std::max(0, std::min(3, direction));
+    const int row = (slot % 8) * 4 + direction;
+    const int count = motion == Motion::Walk ? 12 : motion == Motion::Idle ? 1 : 8;
+    const int start = motion == Motion::Walk     ? 1
+                      : motion == Motion::Attack ? 13
+                      : motion == Motion::Run    ? 21
+                                                 : 0;
+    phase = motion == Motion::Attack ? std::max(0.f, std::min(1.f, phase)) : phase - std::floor(phase);
+    const int frame = start + std::min(count - 1, static_cast<int>(phase * count));
+    ImageQuad(foot + Point(-.5f, -.9f) * size,
+              foot + Point(.5f, -.9f) * size,
+              foot + Point(.5f, .1f) * size,
+              foot + Point(-.5f, .1f) * size,
+              animationTextures[page],
+              {frame / 32.f, float(row) / rows},
+              {(frame + 1) / 32.f, float(row + 1) / rows},
+              tint);
+    return true;
 }
 
 bool Renderer::ModelSprite(Point foot, const std::string& id, int direction, float size, Color tint)

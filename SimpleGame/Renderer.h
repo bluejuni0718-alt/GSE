@@ -115,6 +115,22 @@ public:
                     Point uv0 = Point(0, 0),
                     Point uv1 = Point(1, 1));
 
+    enum class Motion
+    {
+        Idle,
+        Walk,
+        Attack,
+        Run
+    };
+
+    bool AnimatedModel(Point foot,
+                       const std::string& id,
+                       int direction,
+                       Motion motion,
+                       float phase,
+                       float size,
+                       Color tint = Color(1, 1, 1));
+
     // Returns false when the optional baked Blender asset is unavailable.
     bool ModelSprite(
         Point foot, const std::string& id, int direction, float size, Color tint = Color(1, 1, 1));
@@ -191,6 +207,10 @@ private:
     void CreateMaterials();
     void CreatePeople();
     void CreateModels();
+    void CreateAnimations();
+    std::vector<GLuint> animationTextures;
+    std::map<std::string, int> animationSlots;
+    std::uint64_t animationTextureBytes = 0;
     GLuint modelTexture = 0;
     std::map<std::string, int> modelSlots;
     void CreateScenery();
