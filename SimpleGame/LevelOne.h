@@ -129,6 +129,7 @@ private:
     float health = 100, clock = 0, walkPhase = 0;
     float attackCooldown = 0, spellCooldown = 0, dodgeCooldown = 0, dodgeTime = 0, invincible = 0;
     float slashTime = 0, noticeTime = 0, pathTimer = 0;
+    bool meleePending = false;
     std::wstring notice;
 
     void ConfigureActors();
@@ -158,6 +159,7 @@ private:
     Point Pursuit(Point position) const;
 
     void Attack();
+    void ResolveMeleeHit();
     void Cast();
     void Interact();
     void DamageMonster(Monster& monster, float damage);

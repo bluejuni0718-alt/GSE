@@ -100,6 +100,8 @@ void LevelOne::BuildNavigation(Point origin)
 
 void LevelOne::GenerateMap()
 {
+    meleePending = false;
+    attackCooldown = slashTime = 0;
     renderer.ClearCachedGeometry();
     observedObstacleRevision = 0;
     tiles.assign(MapCells, {});
@@ -389,6 +391,7 @@ void LevelOne::DamagePlayer(float damage)
     if (health <= 0)
     {
         dead = true;
+        meleePending = false;
         ClearInput();
     }
 }
@@ -399,8 +402,13 @@ void LevelOne::Attack()
         return;
 
     facing = slashDirection = Aim();
-    slashTime = .2f;
     attackCooldown = .42f;
+    meleePending = true;
+}
+
+void LevelOne::ResolveMeleeHit()
+{
+    slashTime = .2f;
 
     for (auto& monster : monsters)
     {
@@ -411,7 +419,7 @@ void LevelOne::Attack()
             if (!CanStand(PlayerLocation() + delta * (i / 8.f)))
                 clear = false;
 
-        if (Distance(delta) < 2.2f && Dot(Normalize(delta), facing) > .05f && clear)
+        if (Distance(delta) < 2.2f && Dot(Normalize(delta), slashDirection) > .05f && clear)
             DamageMonster(monster, stats.attack);
     }
 }
@@ -528,6 +536,8 @@ void LevelOne::Key(unsigned char raw, bool down)
         health = stats.maximumHealth;
         potions = std::max(potions, 3);
         dead = false;
+        meleePending = false;
+        attackCooldown = slashTime = 0;
         projectiles.clear();
         dodgeTime = 0;
         invincible = 2;
@@ -605,6 +615,11 @@ void LevelOne::UpdatePlayer(float dt)
     decay(invincible);
     decay(slashTime);
     decay(pathTimer);
+    if (meleePending && attackCooldown <= .231f)
+    {
+        meleePending = false;
+        ResolveMeleeHit();
+    }
 
     Point previous = PlayerLocation();
     Point input(float(keys['d']) - float(keys['a']), float(keys['s']) - float(keys['w']));
