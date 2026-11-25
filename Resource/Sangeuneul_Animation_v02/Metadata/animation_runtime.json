@@ -1,0 +1,111 @@
+{
+  "schema": 2,
+  "cell_pixels": 96,
+  "columns": 32,
+  "directions": [
+    "front",
+    "back",
+    "left",
+    "right"
+  ],
+  "models_per_page": 8,
+  "foot_uv": [
+    0.5,
+    0.9
+  ],
+  "clips": {
+    "idle": [
+      0,
+      1
+    ],
+    "walk": [
+      1,
+      12
+    ],
+    "attack": [
+      13,
+      8
+    ],
+    "run": [
+      21,
+      8
+    ]
+  },
+  "loop_endpoint_included": false,
+  "attack_endpoint_included": true,
+  "models": [
+    "NPC_BANDIT_DESERTER",
+    "NPC_BANDIT_LEADER",
+    "NPC_BANDIT_SCOUT",
+    "NPC_CLOTH_MERCHANT",
+    "NPC_ELDER",
+    "NPC_FARMER",
+    "NPC_FISHER",
+    "NPC_GRAIN_MERCHANT",
+    "NPC_GRAVE_ROBBER",
+    "NPC_GUARD",
+    "NPC_GUARD_CAPTAIN",
+    "NPC_HERBALIST",
+    "NPC_HOARDER",
+    "NPC_HUNTER",
+    "NPC_INNKEEPER",
+    "NPC_MONK",
+    "NPC_PEDDLER",
+    "NPC_PORTER",
+    "NPC_POTTER",
+    "NPC_SCHOLAR",
+    "NPC_SHAMAN",
+    "NPC_SMITH",
+    "NPC_TEMPLE_MONK",
+    "NPC_WEAVER",
+    "NPC_WOODCUTTER",
+    "NPC_YUNJAE",
+    "PLAYER",
+    "Doe",
+    "Hare",
+    "Stag",
+    "Tiger",
+    "VillageDog",
+    "WildBoar",
+    "Wolf"
+  ],
+  "rgba_bytes": 160432128,
+  "source_sha256": {
+    "NPC_BANDIT_DESERTER": "c5dc2ee8b77e2fd570ce714890ede5e49fd8626964950bd52cde5f86db93fed5",
+    "NPC_BANDIT_LEADER": "4df5403816b789a444550301ed64009e43acc34d9669cc9ab7e04bb2710978ce",
+    "NPC_BANDIT_SCOUT": "88fd1538ab1686f24e9df9130d48066662c7c010e4f79aa70e03708f0108bdf7",
+    "NPC_CLOTH_MERCHANT": "1e1650fae22e76e44cb4a5f8825eb3cc46d4743bb86c38a34464d938c3e77aac",
+    "NPC_ELDER": "bce74ce98e020f804acdb1cdb0df3aa98aaed79ee85e4aeaa363cfdc8467073c",
+    "NPC_FARMER": "c5dc2ee8b77e2fd570ce714890ede5e49fd8626964950bd52cde5f86db93fed5",
+    "NPC_FISHER": "deca68079ac74e6957d3b4227821efbfbc0c25a9ff723e7b6ca769a232d15953",
+    "NPC_GRAIN_MERCHANT": "c5dc2ee8b77e2fd570ce714890ede5e49fd8626964950bd52cde5f86db93fed5",
+    "NPC_GRAVE_ROBBER": "aaa5b50b65133922029664dffc6c2bc265eecd6fee412947c70207409f986d40",
+    "NPC_GUARD": "8392f9c1e59111e78f8bf9398406c58b01a5cda07cf54b60c76a1a91be119874",
+    "NPC_GUARD_CAPTAIN": "aabf14fd7007e808d96b3f60e5c027045fdc5900c52795e65562b3cc96058bf9",
+    "NPC_HERBALIST": "79488ba0a753dc433b7fc7f748738dff6064e779505179b4018f5b6ccefe3a9e",
+    "NPC_HOARDER": "f073d63794663f6a00021bbca877bd416ae9bd3364a3fb219c766df12adf0136",
+    "NPC_HUNTER": "921f09dedf95878050807dd37f35a48665ff51c5651091dc5fbdedf7a471c7da",
+    "NPC_INNKEEPER": "30eb03ffa6401f6b215c756f59128cb6bdf5a9cd3c27ace61f2248d23b8aa23b",
+    "NPC_MONK": "00c3f908d5dcec87715bf3ed29dfcd4cd834123c35864d839f82f6b651ca4731",
+    "NPC_PEDDLER": "4986e678217437f53880d8c9450f3ef8e84474a6a934cffeb05a60d0f2eaf932",
+    "NPC_PORTER": "600093bad396c0c463812594374cfc3d4fbe18fb39fc674ca725ec30357ce0bf",
+    "NPC_POTTER": "48b677f79b907b8b2d64e1e822d16c9fd54c30025b162f5911c11ed76552cb32",
+    "NPC_SCHOLAR": "d277a8b6589143b3c478a2761d8adc3d4d415b0db8744096f66c7cd982fc97ba",
+    "NPC_SHAMAN": "30eb03ffa6401f6b215c756f59128cb6bdf5a9cd3c27ace61f2248d23b8aa23b",
+    "NPC_SMITH": "5d64b13680244a052cfc5f7449c27ad7e98673f49c93e53cb27e3227da1a0abd",
+    "NPC_TEMPLE_MONK": "00c3f908d5dcec87715bf3ed29dfcd4cd834123c35864d839f82f6b651ca4731",
+    "NPC_WEAVER": "223dd31d36e7ce85d5b4f186e15a4a15a4cf9e207bac763d73375708cc436fba",
+    "NPC_WOODCUTTER": "f4f9983f44c9dfe5fef3284ec8ce338d31424a68b836e983f1fa37f0f323ef38",
+    "NPC_YUNJAE": "55eac010ee51bdd67e6e9161b3d9718860a84c8b88468e7d1469cc19f5065bd6",
+    "PLAYER": "bd41479ae0f3b5bc9f6451ade3784c47411eebbbf2a985be9226f220a31f056b",
+    "Doe": "f868cfa65663d720122a293ba1e5c315f232b49b4c88b03d17a8ea3934f1e9a3",
+    "Hare": "4f307a4a20fd5ac1b5f21367e59c549cdc25d580e9fcf6bb0905e35859cddde2",
+    "Stag": "1fdecd39632226c5cec0854897550b496a352f74150ad7d9baa3ce7cc012b4fc",
+    "Tiger": "5aa0359e7480d6c7a5c084c8fd097ca84e717c4cbe25512bc4025a331512b29b",
+    "VillageDog": "aaa9ae866f92b8e4b1bab67dab4d84b55dbc9b8f1c61a93b239357e9fa7d32f3",
+    "WildBoar": "a1c175442ba4b9362afe308c5deb0ff1d9b0803914a71364204cb6c1e6c09f1f",
+    "Wolf": "d531428056a34c3896a70535018ccee8e25d5cdaca172c640afe183b59397633"
+  },
+  "validation": "Blender: each rendered cell nonempty and padded; fixed projection across all clips and directions",
+  "game_build_and_execution": "not performed"
+}
