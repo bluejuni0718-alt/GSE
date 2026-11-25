@@ -629,6 +629,20 @@ void Tutorial::UpdateAnimal(Animal& animal, float dt)
 
 void Tutorial::UpdateEnemy(Enemy& e, float dt)
 {
+    e.walking = false;
+    e.attackRecovery = std::max(0.f, e.attackRecovery - dt);
+    const Point previous = e.GetActorLocation();
+    const auto trackMovement = [&]()
+    {
+        const Point delta = e.GetActorLocation() - previous;
+        const float distance = Length(delta);
+        e.walking = distance > .0001f;
+        if (e.walking)
+        {
+            e.direction = Unit(delta);
+            e.walkPhase += distance * .5f;
+        }
+    };
     if (!villageTest && quest == 0)
         return;
 
@@ -646,7 +660,7 @@ void Tutorial::UpdateEnemy(Enemy& e, float dt)
             {
                 e.SetActorLocation(e.home);
                 e.hp = e.maxHp;
-                e.windup = e.flash = 0;
+                e.windup = e.flash = e.attackRecovery = 0;
                 e.cooldown = 2;
             }
         }
@@ -657,6 +671,7 @@ void Tutorial::UpdateEnemy(Enemy& e, float dt)
         e.windup = 0;
         if (Length(e.GetActorLocation() - e.home) > .3f)
             Move(e, Unit(e.home - e.GetActorLocation()) * dt * 2);
+        trackMovement();
         return;
     }
     decay(e.flash);
@@ -676,6 +691,7 @@ void Tutorial::UpdateEnemy(Enemy& e, float dt)
                      Dot(Unit(PlayerLocation() - e.GetActorLocation()), e.aim) > -.15f)
                 Hurt(e.kind == 2 ? 24.f : 16.f);
             e.cooldown = e.kind == 2 ? 1.6f : 2.1f;
+            e.attackRecovery = .25f;
         }
     }
     else if (distance < 8 && Length(PlayerLocation() - e.home) < 11)
@@ -692,6 +708,7 @@ void Tutorial::UpdateEnemy(Enemy& e, float dt)
     }
     else if (Length(e.GetActorLocation() - e.home) > .2f)
         Move(e, Unit(e.home - e.GetActorLocation()) * dt);
+    trackMovement();
 }
 
 void Tutorial::UpdateShot(Shot& shot, float dt)
@@ -1175,11 +1192,30 @@ void Tutorial::DrawResident(const Resident& resident)
 void Tutorial::DrawEnemy(const Enemy& e)
 {
     if (e.human)
-        r.Person(Project(e.GetActorLocation()),
-                 e.kind == 1 ? 4 : 3,
-                 0,
-                 int(clock * 5) % 6 + 1,
-                 Color(.75f, .55f, .5f));
+    {
+        const float windup = e.kind == 1 ? 1.f : .8f;
+        const bool recovering = e.attackRecovery > 0;
+        const bool attacking = e.windup > 0 || recovering;
+        const float phase = e.windup > 0 ? .43f * (1 - e.windup / windup)
+                            : recovering ? .43f + .57f * (1 - e.attackRecovery / .25f)
+                                         : e.walkPhase;
+        const auto motion = attacking   ? Renderer::Motion::Attack
+                            : e.walking ? Renderer::Motion::Walk
+                                        : Renderer::Motion::Idle;
+        const char* model = e.kind == 1 ? "NPC_BANDIT_SCOUT" : "NPC_BANDIT_LEADER";
+        if (!r.AnimatedModel(Project(e.GetActorLocation()),
+                             model,
+                             SpriteDirection(attacking ? e.aim : e.direction),
+                             motion,
+                             phase,
+                             128,
+                             Color(.75f, .55f, .5f)))
+            r.Person(Project(e.GetActorLocation()),
+                     e.kind == 1 ? 4 : 3,
+                     0,
+                     e.walking ? int(clock * 5) % 6 + 1 : 0,
+                     Color(.75f, .55f, .5f));
+    }
     else
         DrawCharacter(e.GetActorLocation(), e.kind == 1 ? 3 : e.kind == 2 ? 4 : 2, e.flash);
     Point p = Project(e.GetActorLocation(), 85);

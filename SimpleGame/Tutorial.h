@@ -52,9 +52,12 @@ private:
     {
         bool questTarget = true, human = false;
         float respawn = 0;
+        float walkPhase = 0;
+        bool walking = false;
+        Point direction{0, 1};
         Point home, aim;
         int kind;
-        float hp, maxHp, cooldown = 1, windup = 0, flash = 0;
+        float hp, maxHp, cooldown = 1, windup = 0, flash = 0, attackRecovery = 0;
 
         Enemy(Point pos, int type, float health)
             : Actor(pos, "Enemy"), home(pos), kind(type), hp(health), maxHp(health)
@@ -118,6 +121,7 @@ private:
         bool interactionTalking = false;
         float health = 100, idleSeconds = 2, workSeconds = 4, speed = 1.6f;
         float timer = 0, thinkTimer = 0, repathTimer = 0, cooldown = 0, windup = 0, phase = 0;
+        float attackRecovery = 0;
         float warning = 0, threatRadius = 9, chaseLimit = 14;
         bool walking = false, provoked = false;
 

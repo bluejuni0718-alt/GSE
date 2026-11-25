@@ -466,7 +466,8 @@ void Tutorial::ResetVillage()
         resident.health = 100;
         resident.state = ResidentState::Idle;
         resident.timer = resident.idleSeconds;
-        resident.thinkTimer = resident.repathTimer = resident.cooldown = resident.windup = 0;
+        resident.thinkTimer = resident.repathTimer = resident.cooldown = resident.windup =
+            resident.attackRecovery = 0;
         resident.warning = resident.phase = 0;
         resident.provoked = resident.walking = false;
         resident.routeIndex = resident.pathIndex = 0;
@@ -778,6 +779,7 @@ void Tutorial::UpdateResident(Resident& resident, float dt)
     Profiler::Get().Record(ProfileMetric::NpcUpdates);
     resident.walking = false;
     resident.cooldown = std::max(0.f, resident.cooldown - dt);
+    resident.attackRecovery = std::max(0.f, resident.attackRecovery - dt);
     resident.repathTimer = std::max(0.f, resident.repathTimer - dt);
     resident.thinkTimer -= dt;
 
@@ -796,6 +798,7 @@ void Tutorial::UpdateResident(Resident& resident, float dt)
                 if (inside && playerDistance < 2.2f && VillageSight(location, PlayerLocation()))
                     Hurt(resident.profile == ResidentProfile::Bandit ? 20.f : 12.f);
                 resident.cooldown = 1.8f;
+                resident.attackRecovery = .25f;
             }
             return;
         }
@@ -905,6 +908,7 @@ void Tutorial::UpdateResident(Resident& resident, float dt)
                             }
                         }
                         resident.cooldown = 1.2f;
+                        resident.attackRecovery = .25f;
                     }
                 }
                 return;
@@ -1034,7 +1038,18 @@ void Tutorial::DrawVillageResident(const Resident& resident)
     const int frame = resident.windup > 0 ? 7 : resident.walking ? 1 + int(resident.phase) % 6 : 0;
     const Color tint = resident.Hostile() ? Color(.85f, .60f, .55f) : Color(1, 1, 1);
     r.Ellipse(p, 17, 7, Color(.01f, .02f, .025f, .5f));
-    if (!r.ModelSprite(p, resident.contentId, Facing(direction), 96, tint))
+    const float attackWindup = resident.Hostile() ? .8f : .6f;
+    const bool recovering = resident.attackRecovery > 0;
+    const bool attacking = resident.windup > 0 || recovering;
+    const float phase = resident.windup > 0 ? .43f * (1 - resident.windup / attackWindup)
+                        : recovering        ? .43f + .57f * (1 - resident.attackRecovery / .25f)
+                                            : resident.phase / 6.f;
+    const auto motion = attacking          ? Renderer::Motion::Attack
+                        : resident.walking ? Renderer::Motion::Walk
+                                           : Renderer::Motion::Idle;
+    if (!r.AnimatedModel(
+            p, resident.contentId, Facing(attacking ? resident.aim : direction), motion, phase, 128, tint) &&
+        !r.ModelSprite(p, resident.contentId, Facing(direction), 96, tint))
         r.Person(p, resident.style, Facing(direction), frame, tint);
     if (state == ResidentState::Work)
     {
