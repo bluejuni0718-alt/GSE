@@ -1,0 +1,211 @@
+{
+  "schema": 1,
+  "blender": "5.2.2 LTS",
+  "assets": [
+    {
+      "name": "PLAYER",
+      "triangles": 1252,
+      "vertices": 694,
+      "meshes": 17
+    },
+    {
+      "name": "NPC_ELDER",
+      "triangles": 1140,
+      "vertices": 622,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_HERBALIST",
+      "triangles": 1072,
+      "vertices": 586,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_FARMER",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_PEDDLER",
+      "triangles": 1072,
+      "vertices": 586,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_WOODCUTTER",
+      "triangles": 1108,
+      "vertices": 606,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_MONK",
+      "triangles": 936,
+      "vertices": 512,
+      "meshes": 13
+    },
+    {
+      "name": "NPC_YUNJAE",
+      "triangles": 1108,
+      "vertices": 606,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_INNKEEPER",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_SMITH",
+      "triangles": 1108,
+      "vertices": 606,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_POTTER",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_WEAVER",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_GRAIN_MERCHANT",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_CLOTH_MERCHANT",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_PORTER",
+      "triangles": 1072,
+      "vertices": 586,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_HUNTER",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_FISHER",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_SCHOLAR",
+      "triangles": 1140,
+      "vertices": 622,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_GUARD_CAPTAIN",
+      "triangles": 1088,
+      "vertices": 598,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_GUARD",
+      "triangles": 1088,
+      "vertices": 598,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_SHAMAN",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_TEMPLE_MONK",
+      "triangles": 936,
+      "vertices": 512,
+      "meshes": 13
+    },
+    {
+      "name": "NPC_BANDIT_LEADER",
+      "triangles": 1088,
+      "vertices": 598,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_BANDIT_SCOUT",
+      "triangles": 1088,
+      "vertices": 598,
+      "meshes": 15
+    },
+    {
+      "name": "NPC_BANDIT_DESERTER",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_HOARDER",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "NPC_GRAVE_ROBBER",
+      "triangles": 1036,
+      "vertices": 566,
+      "meshes": 14
+    },
+    {
+      "name": "Tiger",
+      "triangles": 1200,
+      "vertices": 672,
+      "meshes": 36
+    },
+    {
+      "name": "Wolf",
+      "triangles": 920,
+      "vertices": 504,
+      "meshes": 22
+    },
+    {
+      "name": "VillageDog",
+      "triangles": 920,
+      "vertices": 504,
+      "meshes": 22
+    },
+    {
+      "name": "Stag",
+      "triangles": 1104,
+      "vertices": 620,
+      "meshes": 34
+    },
+    {
+      "name": "Doe",
+      "triangles": 968,
+      "vertices": 536,
+      "meshes": 26
+    },
+    {
+      "name": "Hare",
+      "triangles": 1000,
+      "vertices": 546,
+      "meshes": 23
+    },
+    {
+      "name": "WildBoar",
+      "triangles": 968,
+      "vertices": 532,
+      "meshes": 24
+    }
+  ],
+  "checks": []
+}

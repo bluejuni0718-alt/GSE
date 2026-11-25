@@ -1,0 +1,70 @@
+{
+  "schema": 2,
+  "fps": 30,
+  "forward": "-Y",
+  "up": "+Z",
+  "root_motion": false,
+  "human": {
+    "idle_frames": [
+      1,
+      31
+    ],
+    "walk_frames": [
+      1,
+      31
+    ],
+    "run_frames": [
+      1,
+      25
+    ],
+    "attack_frames": [
+      1,
+      25
+    ],
+    "attack_phases": {
+      "anticipation": [
+        0,
+        0.28
+      ],
+      "slash": [
+        0.28,
+        0.56
+      ],
+      "recovery": [
+        0.56,
+        1
+      ]
+    },
+    "game_attack_seconds": 0.48,
+    "game_contact_seconds": 0.216
+  },
+  "animals": {
+    "walk_frames": [
+      1,
+      37
+    ],
+    "run_frames": [
+      1,
+      25
+    ],
+    "attack_frames": [
+      1,
+      31
+    ],
+    "Hare": "paired hind-leg hopping, short tail",
+    "WildBoar": "short stride, low lift",
+    "Tiger": "long stance walk, gallop run",
+    "Wolf": "four beat walk, diagonal trot run",
+    "VillageDog": "four beat walk, diagonal trot run",
+    "Stag": "four beat walk, paired gallop",
+    "Doe": "four beat walk, paired gallop"
+  },
+  "sprite_sampling": {
+    "walk": 12,
+    "run": 8,
+    "attack": 8,
+    "idle": 1,
+    "loop_duplicate_endpoint": false
+  },
+  "notes": "Fixed root pivot and projection across all frames. Runtime sprite sampling, no skeletal blending. Game build/run not verified."
+}
