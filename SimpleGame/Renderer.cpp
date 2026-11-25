@@ -292,6 +292,7 @@ void Renderer::Resize(int w, int h)
 
 void Renderer::Begin(Color c, float time)
 {
+    Profiler::Get().Record(ProfileMetric::AnimationTextureBytes, double(animationTextureBytes));
     frameDrawCalls = 0;
     textureCount = 0;
     vertices.clear();
@@ -640,6 +641,7 @@ bool Renderer::AnimatedModel(
     const auto found = animationSlots.find(id);
     if (found == animationSlots.end())
     {
+        Profiler::Get().Record(ProfileMetric::AnimationFallbacks);
         return false;
     }
 
@@ -663,6 +665,7 @@ bool Renderer::AnimatedModel(
               {frame / 32.f, float(row) / rows},
               {(frame + 1) / 32.f, float(row + 1) / rows},
               tint);
+    Profiler::Get().Record(ProfileMetric::AnimationSprites);
     return true;
 }
 

@@ -61,6 +61,9 @@ enum class ProfileMetric
     NpcInteractionsCompleted,
     NpcInteractionsCancelled,
     NpcInteractionPairs,
+    AnimationSprites,
+    AnimationFallbacks,
+    AnimationTextureBytes,
     Count
 };
 
@@ -178,7 +181,10 @@ public:
                                       "npc_interactions_started",
                                       "npc_interactions_completed",
                                       "npc_interactions_cancelled",
-                                      "npc_interaction_pairs"};
+                                      "npc_interaction_pairs",
+                                      "animation_sprites_drawn",
+                                      "animation_fallbacks",
+                                      "animation_resident_texture_bytes"};
         static_assert(sizeof(names) / sizeof(names[0]) == size_t(ProfileMetric::Count),
                       "Every metric needs a stable log name");
 
