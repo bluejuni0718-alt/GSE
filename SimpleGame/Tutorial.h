@@ -184,6 +184,7 @@ private:
 
     float hp = 100, elapsed = 0, clock = 0, hitTimer = 0, attackCD = 0, spellCD = 0, dashCD = 0, dashTime = 0;
     float slash = 0, noticeTime = 0, walkPhase = 0;
+    bool meleePending = false;
 
     Point slashDirection;
     std::wstring notice;
@@ -226,6 +227,7 @@ private:
     int NearbyResident() const;
 
     void Attack();
+    void ResolveMeleeHit();
     void Spell();
     void Hurt(float damage);
     void Tell(const std::wstring& text);

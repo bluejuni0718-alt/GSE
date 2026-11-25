@@ -107,6 +107,7 @@ void Tutorial::Reset()
     elapsed = 0;
     clock = 0;
     walkPhase = 0;
+    meleePending = false;
     speaker = -1;
     hitTimer = attackCD = spellCD = dashCD = dashTime = slash = 0;
     shots.clear();
@@ -311,6 +312,7 @@ void Tutorial::Key(unsigned char raw, bool down)
             dead = false;
             shots.clear();
             dashTime = slash = attackCD = spellCD = dashCD = 0;
+            meleePending = false;
             hitTimer = 2;
 
             for (auto& e : enemies)
@@ -480,12 +482,16 @@ void Tutorial::Attack()
     facing = Aim();
     slashDirection = facing;
     attackCD = .48f;
+    meleePending = true;
+}
 
+void Tutorial::ResolveMeleeHit()
+{
     slash = .2f;
 
     for (auto& e : enemies)
         if (!e.IsPendingDestroy() && e.hp > 0 && Length(e.GetActorLocation() - PlayerLocation()) < 2.1f &&
-            Dot(Unit(e.GetActorLocation() - PlayerLocation()), facing) > .05f)
+            Dot(Unit(e.GetActorLocation() - PlayerLocation()), slashDirection) > .05f)
         {
             DamageEnemy(e, 25);
         }
@@ -494,13 +500,13 @@ void Tutorial::Attack()
         for (auto& resident : residents)
             if (resident.Hostile() && resident.health > 0 &&
                 Length(resident.GetActorLocation() - PlayerLocation()) < 2.1f &&
-                Dot(Unit(resident.GetActorLocation() - PlayerLocation()), facing) > .05f)
+                Dot(Unit(resident.GetActorLocation() - PlayerLocation()), slashDirection) > .05f)
                 DamageResident(resident, 25);
 
     for (auto& animal : animals)
         if (!animal.IsPendingDestroy() && animal.hp > 0 &&
             Length(animal.GetActorLocation() - PlayerLocation()) < 2.1f &&
-            Dot(Unit(animal.GetActorLocation() - PlayerLocation()), facing) > .05f)
+            Dot(Unit(animal.GetActorLocation() - PlayerLocation()), slashDirection) > .05f)
         {
             animal.hp = std::max(0.f, animal.hp - 25);
             animal.fear = 5;
@@ -529,6 +535,7 @@ void Tutorial::Hurt(float amount)
     if (hp == 0)
     {
         dead = true;
+        meleePending = false;
         ClearInput();
     }
 }
@@ -568,6 +575,11 @@ void Tutorial::UpdatePlayer(float dt)
     decay(spellCD);
     decay(dashCD);
     decay(slash);
+    if (meleePending && attackCD <= .264f)
+    {
+        meleePending = false;
+        ResolveMeleeHit();
+    }
     Point previous = PlayerLocation();
     Point input(float(keys['d']) - float(keys['a']), float(keys['s']) - float(keys['w']));
 
