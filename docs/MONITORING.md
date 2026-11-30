@@ -60,7 +60,7 @@ schema_version=1, message_type=world_snapshot. 기존 키의 의미를 변경할
 
 | 필드 | 의미·단위 |
 |---|---|
-| sequence | 내보내기 시도마다 증가하는 메시지 번호. 파일 쓰기 실패 시 누락 가능 |
+| sequence | 스냅샷 캡처 시 증가하는 메시지 번호. 작업 제출·파일 쓰기 실패 시 누락 가능 |
 | updated_at_unix_ms | 스냅샷 생성 시각, Unix 밀리초 |
 | process_id | 게임 프로세스 ID |
 | scene / map_size | village_test 또는 tutorial / 한 축의 월드 크기 |
@@ -85,4 +85,11 @@ behavior_profile은 civilian / trader / guard / timid_guard / hunter / bandit / 
 3. 몬스터 처치·재등장, 봉인 복구, N 초기화 후 숫자와 마을 분위기가 바뀌는지.
 4. 게임 종료 후 5초 이내 지연/종료 표시, 재실행 후 자동 재연결이 되는지.
 5. 필터·검색·JSON 저장이 동작하는지. 게임 없이 열었을 때 대기 상태가 표시되는지.
-6. 모니터를 열기 전후 기존 FPS와 cpu_monitor_snapshot_ms를 비교해 쓰기 비용을 확인하는지.
+6. 모니터를 열기 전후 기존 FPS와 cpu_monitor_capture_ms·monitor_worker_elapsed_ms를 구분해 비교하는지.
+
+## 비동기 파일 내보내기
+
+Draw에서는 최대 초당 한 번 상태를 값으로 복사한다. JSON 변환·파일 저장·교체와 최초 브라우저 실행은 작업 스레드에서 수행한다. world_snapshot 메시지 형식(schema_version=1)은 유지한다.
+한 작업이 끝나지 않았으면 해당 주기는 건너뛰고 다음 주기에 최신 상태를 캡처한다. 파일 지연 시 브라우저의 기존 지연 표시를 유지한다. 무제한 큐나 스레드는 생성하지 않는다.
+종료 시 진행 중인 작업을 기다리고 회수한다. 맵 초기화와 NPC 삭제가 진행돼도 작업은 Actor를 참조하지 않는다.
+성능 JSONL은 schema_version=2이며 기존 cpu_monitor_snapshot_ms는 samples=0으로 남긴다. 새 키의 단위와 비교 방법은 PROFILING.md를 따른다. 콘솔 요약과 출력 주기는 그대로 유지한다.
