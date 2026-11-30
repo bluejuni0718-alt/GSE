@@ -227,6 +227,7 @@ private:
     int NearbyResident() const;
 
     void Attack();
+    bool MeleePathClear(Point start, Point target) const;
     void ResolveMeleeHit();
     void Spell();
     void Hurt(float damage);

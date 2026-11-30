@@ -10,6 +10,8 @@
 
 namespace
 {
+    constexpr float HouseCollisionRadius = 2.3f;
+
     float Length(Point p)
     {
         return std::sqrt(p.x * p.x + p.y * p.y);
@@ -29,7 +31,11 @@ namespace
     float SegmentDistance(Point p, Point a, Point b)
     {
         Point d = b - a;
-        float t = Dot(p - a, d) / Dot(d, d);
+        const float lengthSquared = Dot(d, d);
+        if (lengthSquared == 0)
+            return Length(p - a);
+
+        float t = Dot(p - a, d) / lengthSquared;
         t = std::max(0.f, std::min(1.f, t));
         return Length(p - (a + d * t));
     }
@@ -190,7 +196,7 @@ bool Tutorial::GroundPassable(Point p) const
 
     for (const auto& house : houses)
         if (house.BlocksMovement() && !house.IsPendingDestroy() &&
-            Length(p - house.GetActorLocation()) < 2.3f)
+            Length(p - house.GetActorLocation()) < HouseCollisionRadius)
             return false;
 
     return true;
@@ -483,6 +489,20 @@ void Tutorial::Attack()
     slashDirection = facing;
     attackCD = .48f;
     meleePending = true;
+}
+
+bool Tutorial::MeleePathClear(Point start, Point target) const
+{
+    if (!GroundPassable(start) || !GroundPassable(target))
+        return false;
+
+    // Match movement collision and test the whole segment, including building edges.
+    for (const auto& house : houses)
+        if (house.BlocksMovement() && !house.IsPendingDestroy() &&
+            SegmentDistance(house.GetActorLocation(), start, target) < HouseCollisionRadius)
+            return false;
+
+    return true;
 }
 
 void Tutorial::ResolveMeleeHit()
