@@ -508,25 +508,29 @@ bool Tutorial::MeleePathClear(Point start, Point target) const
 void Tutorial::ResolveMeleeHit()
 {
     slash = .2f;
+    const Point origin = PlayerLocation();
 
     for (auto& e : enemies)
-        if (!e.IsPendingDestroy() && e.hp > 0 && Length(e.GetActorLocation() - PlayerLocation()) < 2.1f &&
-            Dot(Unit(e.GetActorLocation() - PlayerLocation()), slashDirection) > .05f)
+        if (!e.IsPendingDestroy() && e.hp > 0 && Length(e.GetActorLocation() - origin) < 2.1f &&
+            Dot(Unit(e.GetActorLocation() - origin), slashDirection) > .05f &&
+            MeleePathClear(origin, e.GetActorLocation()))
         {
             DamageEnemy(e, 25);
         }
 
     if (villageTest)
         for (auto& resident : residents)
-            if (resident.Hostile() && resident.health > 0 &&
-                Length(resident.GetActorLocation() - PlayerLocation()) < 2.1f &&
-                Dot(Unit(resident.GetActorLocation() - PlayerLocation()), slashDirection) > .05f)
+            if (!resident.IsPendingDestroy() && resident.Hostile() && resident.health > 0 &&
+                Length(resident.GetActorLocation() - origin) < 2.1f &&
+                Dot(Unit(resident.GetActorLocation() - origin), slashDirection) > .05f &&
+                MeleePathClear(origin, resident.GetActorLocation()))
                 DamageResident(resident, 25);
 
     for (auto& animal : animals)
         if (!animal.IsPendingDestroy() && animal.hp > 0 &&
-            Length(animal.GetActorLocation() - PlayerLocation()) < 2.1f &&
-            Dot(Unit(animal.GetActorLocation() - PlayerLocation()), slashDirection) > .05f)
+            Length(animal.GetActorLocation() - origin) < 2.1f &&
+            Dot(Unit(animal.GetActorLocation() - origin), slashDirection) > .05f &&
+            MeleePathClear(origin, animal.GetActorLocation()))
         {
             animal.hp = std::max(0.f, animal.hp - 25);
             animal.fear = 5;
