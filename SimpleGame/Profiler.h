@@ -64,6 +64,9 @@ enum class ProfileMetric
     AnimationSprites,
     AnimationFallbacks,
     AnimationTextureBytes,
+    MonitorCaptureMs,
+    MonitorWorkerMs,
+    MonitorSkipped,
     Count
 };
 
@@ -184,7 +187,10 @@ public:
                                       "npc_interaction_pairs",
                                       "animation_sprites_drawn",
                                       "animation_fallbacks",
-                                      "animation_resident_texture_bytes"};
+                                      "animation_resident_texture_bytes",
+                                      "cpu_monitor_capture_ms",
+                                      "monitor_worker_elapsed_ms",
+                                      "monitor_publish_skipped"};
         static_assert(sizeof(names) / sizeof(names[0]) == size_t(ProfileMetric::Count),
                       "Every metric needs a stable log name");
 
@@ -204,7 +210,7 @@ public:
         std::ostringstream output;
         output.imbue(std::locale::classic());
         output << std::fixed << std::setprecision(3)
-               << "{\"event\":\"performance_window\",\"schema_version\":1,\"sequence\":" << ++sequence
+               << "{\"event\":\"performance_window\",\"schema_version\":2,\"sequence\":" << ++sequence
                << ",\"window_end_unix_ms\":" << unixMs << ",\"scene\":\"" << scene << "\",\"build\":\""
 #ifdef _DEBUG
                << "debug"

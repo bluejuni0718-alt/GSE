@@ -4,6 +4,7 @@
 
 #include <vector>
 #include <chrono>
+#include <future>
 #include <string>
 
 class Tutorial : public Scene
@@ -13,6 +14,7 @@ public:
 
     ~Tutorial() override
     {
+        FinishMonitorSnapshot(true);
         ShutdownActors();
     }
 
@@ -190,7 +192,18 @@ private:
     std::wstring notice;
 
     void CreateVillage();
+    struct MonitorSnapshot;
+    struct MonitorResult
+    {
+        double workerMs = 0;
+        size_t bytes = 0;
+        bool written = false;
+    };
+
+    static MonitorResult WriteMonitorSnapshot(MonitorSnapshot snapshot);
+    void FinishMonitorSnapshot(bool wait);
     void PublishMonitorSnapshot();
+    std::future<MonitorResult> monitorTask;
     std::chrono::steady_clock::time_point monitorPublishedAt{};
     unsigned long long monitorSequence = 0;
     void ResetVillage();
