@@ -33,6 +33,8 @@ void Actor::SetRenderLayer(ActorLayer value)
     if (layer == value)
         return;
     layer = value;
+    if (scene)
+        scene->MarkRenderDirty(*this);
 }
 
 void Actor::SetCullMargin(float pixels)
@@ -43,6 +45,8 @@ void Actor::SetCullMargin(float pixels)
     if (cullMargin == pixels)
         return;
     cullMargin = pixels;
+    if (scene)
+        scene->MarkRenderDirty(*this);
 }
 
 void Actor::SetAlwaysVisible(bool enabled)
@@ -50,6 +54,8 @@ void Actor::SetAlwaysVisible(bool enabled)
     if (alwaysVisible == enabled)
         return;
     alwaysVisible = enabled;
+    if (scene)
+        scene->MarkRenderDirty(*this);
 }
 
 void Actor::SetBlocksMovement(bool enabled)

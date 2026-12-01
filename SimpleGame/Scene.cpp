@@ -2,6 +2,8 @@
 #include "Scene.h"
 #include "Profiler.h"
 
+#include <cmath>
+
 Scene::~Scene()
 {
     ShutdownActors();
@@ -107,7 +109,7 @@ void Scene::CollectDestroyedActors()
 
 void Scene::ReleaseDestroyedActors()
 {
-    InvalidateHierarchy();  
+    InvalidateHierarchy();
     hierarchyCache.clear();
     // Preserve final world coordinates for any external handles that outlive the scene.
     std::vector<std::pair<std::shared_ptr<Actor>, Point>> removed;
@@ -117,6 +119,8 @@ void Scene::ReleaseDestroyedActors()
 
     for (const auto& entry : removed)
     {
+        RemoveSpatialActor(entry.first.get());
+        renderDirty.erase(entry.first.get());
         auto& actor = *entry.first;
         actor.parent.reset();
         actor.children.clear();
@@ -157,14 +161,18 @@ void Scene::InvalidateHierarchy()
     ++tickRevision;
 }
 
+void Scene::MarkRenderDirty(const Actor& actor)
+{
+    renderDirty.insert(&actor);
+}
+
 void Scene::NotifyTransformChanged(const Actor& actor)
 {
+    MarkRenderDirty(actor);
     if (actor.blocksMovement)
-    {
         ++obstacleRevision;
-        return;
-    }
-    // Ordinary moving characters have no blocking descendants: constant-time fast path.
+
+    // A blocking parent must still invalidate every child's cached world position.
     for (const auto& link : actor.children)
         if (auto child = link.lock())
             NotifyTransformChanged(*child);
@@ -186,6 +194,7 @@ const std::vector<std::shared_ptr<Actor>>& Scene::Hierarchy() const
     {
         auto actor = hierarchyPending.back();
         hierarchyPending.pop_back();
+        actor->renderOrder = hierarchyCache.size();
         hierarchyCache.push_back(actor);
         for (auto it = actor->children.rbegin(); it != actor->children.rend(); ++it)
             if (auto child = it->lock())
@@ -200,33 +209,150 @@ std::vector<std::shared_ptr<Actor>> Scene::GetActorsInHierarchy() const
     return Hierarchy();
 }
 
-void Scene::DrawActors(Renderer& renderer, const std::function<Point(Point)>& project)
+Scene::RenderCell Scene::CellFor(Point world)
 {
+    constexpr float cellSize = 16.f;
+    return {int(std::floor(world.x / cellSize)), int(std::floor(world.y / cellSize))};
+}
+
+void Scene::RemoveSpatialActor(const Actor* actor)
+{
+    const auto found = spatialEntries.find(actor);
+    if (found == spatialEntries.end())
+        return;
+    const auto& entry = found->second;
+    if (entry.unbounded)
+        unboundedActors.erase(actor);
+    else
     {
-        ProfileScope scope(ProfileMetric::CullSortMs);
-        renderEntries.clear();
-        Profiler::Get().Record(ProfileMetric::ActorsTotal, double(actors.size()));
-        for (const auto& actor : Hierarchy())
+        const auto cell = renderCells.find(entry.cell);
+        if (cell != renderCells.end())
         {
-            if (!actor->begunPlay || !actor->IsVisible())
-                continue;
-            const Point world = actor->GetActorLocation();
-            const Point p = project(world);
-            const float margin = actor->cullMargin;
-            if (actor->alwaysVisible || actor->layer >= ActorLayer::Screen ||
-                (p.x > -margin && p.x < renderer.Width() + margin && p.y > -margin &&
-                 p.y < renderer.Height() + margin))
-                renderEntries.push_back({actor, actor->layer, world.x + world.y});
+            cell->second.erase(actor);
+            if (cell->second.empty())
+                renderCells.erase(cell);
         }
-        // Cache the depth key once rather than walking ancestors in every comparison.
-        std::stable_sort(renderEntries.begin(),
-                         renderEntries.end(),
-                         [](const RenderEntry& a, const RenderEntry& b)
-                         {
-                             return a.layer != b.layer ? a.layer < b.layer : a.depth < b.depth;
-                         });
-        Profiler::Get().Record(ProfileMetric::ActorsVisible, double(renderEntries.size()));
+        const auto margin = renderMargins.find(entry.margin);
+        if (margin != renderMargins.end())
+            renderMargins.erase(margin);
     }
+    spatialEntries.erase(found);
+}
+
+void Scene::SynchronizeRenderIndex()
+{
+    if (renderDirty.empty())
+        return;
+    for (const auto* actor : renderDirty)
+    {
+        if (actor->IsPendingDestroy())
+        {
+            RemoveSpatialActor(actor);
+            continue;
+        }
+        const Point world = actor->GetActorLocation();
+        const auto cell = CellFor(world);
+        const bool unbounded = actor->alwaysVisible || actor->layer >= ActorLayer::Screen;
+        const auto previous = spatialEntries.find(actor);
+        if (previous != spatialEntries.end() && previous->second.cell == cell &&
+            previous->second.unbounded == unbounded && previous->second.margin == actor->cullMargin)
+        {
+            previous->second.world = world;
+            continue;
+        }
+        RemoveSpatialActor(actor);
+        spatialEntries.emplace(actor, SpatialEntry{world, cell, actor->cullMargin, unbounded});
+        if (unbounded)
+            unboundedActors.insert(actor);
+        else
+        {
+            renderCells[cell].insert(actor);
+            renderMargins.insert(actor->cullMargin);
+        }
+    }
+    renderDirty.clear();
+}
+
+void Scene::CollectRenderEntries(int width,
+                                 int height,
+                                 const std::function<Point(Point)>& project,
+                                 const std::function<Point(Point)>& unproject)
+{
+    ProfileScope scope(ProfileMetric::CullSortMs);
+    // Rebuild ordering only after hierarchy changes; otherwise this is constant time.
+    Hierarchy();
+    SynchronizeRenderIndex();
+    renderEntries.clear();
+    Profiler::Get().Record(ProfileMetric::ActorsTotal, double(actors.size()));
+    const auto consider = [&](const Actor* actor)
+    {
+        if (!actor->begunPlay || !actor->IsVisible())
+            return;
+        const auto& entry = spatialEntries.at(actor);
+        const Point p = project(entry.world);
+        const float margin = actor->cullMargin;
+        if (entry.unbounded ||
+            (p.x > -margin && p.x < width + margin && p.y > -margin && p.y < height + margin))
+            renderEntries.push_back({const_cast<Actor*>(actor)->shared_from_this(),
+                                     actor->layer,
+                                     entry.world.x + entry.world.y,
+                                     actor->renderOrder});
+    };
+    for (const auto* actor : unboundedActors)
+        consider(actor);
+
+    if (!renderCells.empty())
+    {
+        // Expanding in screen pixels preserves per-actor cull margins at any viewport size.
+        const float margin = renderMargins.empty() ? 0.f : *renderMargins.rbegin();
+        const Point corners[] = {unproject({-margin, -margin}),
+                                 unproject({width + margin, -margin}),
+                                 unproject({-margin, height + margin}),
+                                 unproject({width + margin, height + margin})};
+        Point low = corners[0], high = corners[0];
+        for (Point corner : corners)
+        {
+            low.x = std::min(low.x, corner.x);
+            low.y = std::min(low.y, corner.y);
+            high.x = std::max(high.x, corner.x);
+            high.y = std::max(high.y, corner.y);
+        }
+        // Include one guard cell for inverse-projection rounding at the screen boundary.
+        auto first = CellFor(low), last = CellFor(high);
+        --first.first;
+        --first.second;
+        ++last.first;
+        ++last.second;
+        for (int x = first.first; x <= last.first; ++x)
+        {
+            auto cell = renderCells.lower_bound({x, first.second});
+            while (cell != renderCells.end() && cell->first.first == x && cell->first.second <= last.second)
+            {
+                for (const auto* actor : cell->second)
+                    consider(actor);
+                ++cell;
+            }
+        }
+    }
+    // Cell iteration order is unspecified. Explicit hierarchy ties match the old stable sort.
+    std::sort(renderEntries.begin(),
+              renderEntries.end(),
+              [](const RenderEntry& a, const RenderEntry& b)
+              {
+                  if (a.layer != b.layer)
+                      return a.layer < b.layer;
+                  if (a.depth != b.depth)
+                      return a.depth < b.depth;
+                  return a.order < b.order;
+              });
+    Profiler::Get().Record(ProfileMetric::ActorsVisible, double(renderEntries.size()));
+}
+
+void Scene::DrawActors(Renderer& renderer,
+                       const std::function<Point(Point)>& project,
+                       const std::function<Point(Point)>& unproject)
+{
+    CollectRenderEntries(renderer.Width(), renderer.Height(), project, unproject);
 
     for (const auto& entry : renderEntries)
         if (entry.actor->IsVisible() && entry.layer == ActorLayer::Terrain)

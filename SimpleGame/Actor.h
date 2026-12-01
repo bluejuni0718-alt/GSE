@@ -203,6 +203,7 @@ private:
     ActorLayer layer = ActorLayer::World;
     float cullMargin = 240;
     bool alwaysVisible = false;
+    size_t renderOrder = 0;
     std::string name;
     Scene* scene = nullptr;
     Point relativeLocation;

@@ -7,6 +7,10 @@
 #include <vector>
 #include <stdexcept>
 #include <array>
+#include <map>
+#include <set>
+#include <unordered_map>
+#include <unordered_set>
 
 class Scene
 {
@@ -59,7 +63,10 @@ protected:
         BeginPending();
     }
 
-    void DrawActors(Renderer& renderer, const std::function<Point(Point)>& project);
+    // project/unproject must be inverse affine transforms on the world ground plane.
+    void DrawActors(Renderer& renderer,
+                    const std::function<Point(Point)>& project,
+                    const std::function<Point(Point)>& unproject);
     void CollectDestroyedActors();
     void ShutdownActors();
 
@@ -67,6 +74,13 @@ private:
     friend class Actor;
     void InvalidateHierarchy();
     void NotifyTransformChanged(const Actor& actor);
+    void MarkRenderDirty(const Actor& actor);
+    void RemoveSpatialActor(const Actor* actor);
+    void SynchronizeRenderIndex();
+    void CollectRenderEntries(int width,
+                              int height,
+                              const std::function<Point(Point)>& project,
+                              const std::function<Point(Point)>& unproject);
     const std::vector<std::shared_ptr<Actor>>& Hierarchy() const;
     mutable bool hierarchyDirty = true;
     mutable std::vector<std::shared_ptr<Actor>> hierarchyCache;
@@ -81,8 +95,24 @@ private:
         std::shared_ptr<Actor> actor;
         ActorLayer layer;
         float depth;
+        size_t order;
     };
 
+    using RenderCell = std::pair<int, int>;
+
+    struct SpatialEntry
+    {
+        Point world;
+        RenderCell cell;
+        float margin;
+        bool unbounded;
+    };
+
+    static RenderCell CellFor(Point world);
+    std::map<RenderCell, std::unordered_set<const Actor*>> renderCells;
+    std::unordered_map<const Actor*, SpatialEntry> spatialEntries;
+    std::unordered_set<const Actor*> renderDirty, unboundedActors;
+    std::multiset<float> renderMargins;
     std::vector<RenderEntry> renderEntries;
 
     std::vector<std::shared_ptr<Actor>> actors;

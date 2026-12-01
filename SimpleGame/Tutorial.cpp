@@ -1155,6 +1155,11 @@ void Tutorial::Draw()
                [this](Point location)
                {
                    return Project(location);
+               },
+               [this](Point screen)
+               {
+                   const Point delta = screen - Project(Point());
+                   return Point(delta.x / 72 + delta.y / 36, delta.y / 36 - delta.x / 72);
                });
     r.Flush();
 }
