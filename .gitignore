@@ -84,3 +84,9 @@ Testing/
 /SimpleGame/Release/
 /SimpleGame/x64/Debug/
 /SimpleGame/x64/Release/
+
+# Blender backup files and Python bytecode caches
+*.blend1
+*.blend2
+__pycache__/
+*.pyc
