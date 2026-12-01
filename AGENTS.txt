@@ -12,9 +12,9 @@
 
 ## 현재 프로젝트의 출발점
 
-- C++ / OpenGL 기반이며 GLEW와 FreeGLUT를 사용한다.
+- C++ / OpenGL 기반이며 GLEW와 GLFW를 사용한다.
 - Visual Studio 솔루션은 `SimpleGame.sln`이다.
-- `SimpleGame/SimpleGame.cpp`는 초기화와 GLUT 이벤트 콜백을 담당한다.
+- `SimpleGame/SimpleGame.cpp`는 초기화와 GLFW 이벤트 콜백을 담당한다.
 - `SimpleGame/Renderer.h`, `SimpleGame/Renderer.cpp`는 셰이더 및 정점 버퍼 관리와 사각형 렌더링을 담당한다.
 - `SimpleGame/Shaders`에는 정점 셰이더와 프래그먼트 셰이더가 있다.
 - 지침 작성 시점에는 사각형 렌더링 예제 단계이며, 게임 플레이와 오픈 월드 시스템은 아직 구현되지 않았다. 향후 구현 상태는 실제 코드를 기준으로 확인한다.
@@ -44,7 +44,7 @@
 
 - 콘솔은 기존 FPS·draw call 평균/최대 요약 형식을 유지하고, 상세 JSON 지표는 JSONL 파일에 저장한다.
 
-- 성능 작업은 `SimpleGame/PROFILING.md`의 지표와 비교 절차를 따른다.
+- 성능 작업은 `docs/PROFILING.md`의 지표와 비교 절차를 따른다.
 - 새 병목 후보는 `Profiler.h`의 고정 식별자와 단위를 명시한 JSON 지표로 계측하며, 콘솔/JSONL 출력은 초당 1회로 유지한다.
 - 기존 로그 키의 의미를 바꾸면 스키마 버전을 올린다. CPU 포함 구간과 비동기 GPU 시간을 단순 합산하지 않는다.
 - 캐시 도입 시 이동·부착·생성·삭제·맵 변경에 따른 무효화 경로를 함께 유지한다. Tick 그룹과 충돌 여부는 Actor의 setter를 사용한다.
