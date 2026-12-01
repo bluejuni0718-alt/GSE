@@ -72,6 +72,7 @@ protected:
 
 private:
     friend class Actor;
+    friend struct SceneSpatialTestAccess;
     void InvalidateHierarchy();
     void NotifyTransformChanged(const Actor& actor);
     void MarkRenderDirty(const Actor& actor);
