@@ -49,7 +49,24 @@ public:
     Actor(const Actor&) = delete;
     Actor& operator=(const Actor&) = delete;
 
-    ActorLayer layer = ActorLayer::World;
+    ActorLayer GetRenderLayer() const
+    {
+        return layer;
+    }
+
+    float GetCullMargin() const
+    {
+        return cullMargin;
+    }
+
+    bool IsAlwaysVisible() const
+    {
+        return alwaysVisible;
+    }
+
+    void SetRenderLayer(ActorLayer value);
+    void SetCullMargin(float pixels);
+    void SetAlwaysVisible(bool enabled);
 
     ActorTickGroup GetTickGroup() const
     {
@@ -57,8 +74,6 @@ public:
     }
 
     void SetTickGroup(ActorTickGroup group);
-    float cullMargin = 240;
-    bool alwaysVisible = false;
 
     bool BlocksMovement() const
     {
@@ -185,6 +200,9 @@ public:
 
 private:
     friend class Scene;
+    ActorLayer layer = ActorLayer::World;
+    float cullMargin = 240;
+    bool alwaysVisible = false;
     std::string name;
     Scene* scene = nullptr;
     Point relativeLocation;

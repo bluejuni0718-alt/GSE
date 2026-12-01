@@ -1181,7 +1181,7 @@ void LevelOne::ConfigureActors()
             auto* actor = &projectile;
             actor->AttachTo(effectRoot);
             actor->SetTickGroup(ActorTickGroup::Projectile);
-            actor->layer = ActorLayer::Effects;
+            actor->SetRenderLayer(ActorLayer::Effects);
             actor->SetTickFunction(
                 [this, actor](float dt)
                 {
@@ -1227,8 +1227,8 @@ void LevelOne::ConfigureActors()
         });
 
     auto terrain = SpawnActor<Actor>(Point(100, 100), "Terrain");
-    terrain->layer = ActorLayer::Terrain;
-    terrain->alwaysVisible = true;
+    terrain->SetRenderLayer(ActorLayer::Terrain);
+    terrain->SetAlwaysVisible(true);
     terrain->SetDrawFunction(
         [this](Renderer&)
         {
@@ -1237,7 +1237,7 @@ void LevelOne::ConfigureActors()
 
     auto hud = SpawnActor<Actor>(Point(), "LevelHud");
     hud->AttachTo(interfaceRoot);
-    hud->layer = ActorLayer::Hud;
+    hud->SetRenderLayer(ActorLayer::Hud);
     hud->SetDrawFunction(
         [this](Renderer&)
         {

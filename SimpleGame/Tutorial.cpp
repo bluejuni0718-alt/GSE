@@ -1697,7 +1697,7 @@ void Tutorial::ConfigureActors()
             auto* actor = &shot;
             actor->AttachTo(effectRoot);
             actor->SetTickGroup(ActorTickGroup::Projectile);
-            actor->layer = ActorLayer::Effects;
+            actor->SetRenderLayer(ActorLayer::Effects);
             actor->SetTickFunction(
                 [this, actor](float dt)
                 {
@@ -1711,8 +1711,8 @@ void Tutorial::ConfigureActors()
         });
 
     auto terrain = SpawnActor<Actor>(Point(100, 100), "Terrain");
-    terrain->layer = ActorLayer::Terrain;
-    terrain->alwaysVisible = true;
+    terrain->SetRenderLayer(ActorLayer::Terrain);
+    terrain->SetAlwaysVisible(true);
     terrain->SetDrawFunction(
         [this](Renderer&)
         {
@@ -1721,7 +1721,7 @@ void Tutorial::ConfigureActors()
 
     auto mist = SpawnActor<Actor>(Point(), "Mist");
     mist->AttachTo(interfaceRoot);
-    mist->layer = ActorLayer::Screen;
+    mist->SetRenderLayer(ActorLayer::Screen);
     mist->SetDrawFunction(
         [this](Renderer&)
         {
@@ -1730,7 +1730,7 @@ void Tutorial::ConfigureActors()
 
     auto hud = SpawnActor<Actor>(Point(), "TutorialHud");
     hud->AttachTo(interfaceRoot);
-    hud->layer = ActorLayer::Hud;
+    hud->SetRenderLayer(ActorLayer::Hud);
     hud->SetDrawFunction(
         [this](Renderer&)
         {

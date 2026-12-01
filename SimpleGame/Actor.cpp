@@ -3,6 +3,7 @@
 #include "Scene.h"
 
 #include <algorithm>
+#include <cmath>
 
 Point Actor::GetActorLocation() const
 {
@@ -25,6 +26,30 @@ void Actor::SetRelativeLocation(Point location)
     relativeLocation = location;
     if (scene)
         scene->NotifyTransformChanged(*this);
+}
+
+void Actor::SetRenderLayer(ActorLayer value)
+{
+    if (layer == value)
+        return;
+    layer = value;
+}
+
+void Actor::SetCullMargin(float pixels)
+{
+    if (!std::isfinite(pixels))
+        return;
+    pixels = std::max(0.f, pixels);
+    if (cullMargin == pixels)
+        return;
+    cullMargin = pixels;
+}
+
+void Actor::SetAlwaysVisible(bool enabled)
+{
+    if (alwaysVisible == enabled)
+        return;
+    alwaysVisible = enabled;
 }
 
 void Actor::SetBlocksMovement(bool enabled)
