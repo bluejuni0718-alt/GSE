@@ -73,3 +73,14 @@ Testing/
 !SimpleGame/Dependencies/runtime/x64/glew32.dll
 !SimpleGame/Dependencies/glew32.lib
 !SimpleGame/Dependencies/x64/glew32.lib
+
+# Local Visual Studio state and generated build output
+/.vs/
+/Debug/
+/Release/
+/x64/Debug/
+/x64/Release/
+/SimpleGame/Debug/
+/SimpleGame/Release/
+/SimpleGame/x64/Debug/
+/SimpleGame/x64/Release/
