@@ -67,6 +67,10 @@ enum class ProfileMetric
     MonitorCaptureMs,
     MonitorWorkerMs,
     MonitorSkipped,
+    SpatialSyncMs,
+    SpatialUpdates,
+    SpatialCells,
+    RenderCandidates,
     Count
 };
 
@@ -190,7 +194,11 @@ public:
                                       "animation_resident_texture_bytes",
                                       "cpu_monitor_capture_ms",
                                       "monitor_worker_elapsed_ms",
-                                      "monitor_publish_skipped"};
+                                      "monitor_publish_skipped",
+                                      "cpu_render_spatial_sync_ms",
+                                      "render_spatial_actor_updates",
+                                      "render_spatial_cells_queried",
+                                      "render_candidate_actors"};
         static_assert(sizeof(names) / sizeof(names[0]) == size_t(ProfileMetric::Count),
                       "Every metric needs a stable log name");
 

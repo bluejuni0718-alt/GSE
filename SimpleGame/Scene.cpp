@@ -243,6 +243,8 @@ void Scene::SynchronizeRenderIndex()
 {
     if (renderDirty.empty())
         return;
+    ProfileScope scope(ProfileMetric::SpatialSyncMs);
+    Profiler::Get().Record(ProfileMetric::SpatialUpdates, double(renderDirty.size()));
     for (const auto* actor : renderDirty)
     {
         if (actor->IsPendingDestroy())
@@ -284,8 +286,10 @@ void Scene::CollectRenderEntries(int width,
     SynchronizeRenderIndex();
     renderEntries.clear();
     Profiler::Get().Record(ProfileMetric::ActorsTotal, double(actors.size()));
+    size_t candidates = 0, cells = 0;
     const auto consider = [&](const Actor* actor)
     {
+        ++candidates;
         if (!actor->begunPlay || !actor->IsVisible())
             return;
         const auto& entry = spatialEntries.at(actor);
@@ -328,6 +332,7 @@ void Scene::CollectRenderEntries(int width,
             auto cell = renderCells.lower_bound({x, first.second});
             while (cell != renderCells.end() && cell->first.first == x && cell->first.second <= last.second)
             {
+                ++cells;
                 for (const auto* actor : cell->second)
                     consider(actor);
                 ++cell;
@@ -345,6 +350,8 @@ void Scene::CollectRenderEntries(int width,
                       return a.depth < b.depth;
                   return a.order < b.order;
               });
+    Profiler::Get().Record(ProfileMetric::RenderCandidates, double(candidates));
+    Profiler::Get().Record(ProfileMetric::SpatialCells, double(cells));
     Profiler::Get().Record(ProfileMetric::ActorsVisible, double(renderEntries.size()));
 }
 
