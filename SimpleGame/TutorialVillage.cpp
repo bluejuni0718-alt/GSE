@@ -457,7 +457,7 @@ bool Tutorial::VillageSight(Point a, Point b) const
 
 void Tutorial::ResetVillage()
 {
-    villageReported = resetRequested = false;
+    resetRequested = false;
     potions = 20;
     // The sandbox deliberately starts with Yunjae rescued; it does not implement main-story saves.
     for (auto& resident : residents)
@@ -967,7 +967,7 @@ void Tutorial::UpdateResident(Resident& resident, float dt)
         Point target = resident.route[resident.routeIndex];
         // Traders only add the reopened outer route after the tutorial seal is restored.
         if ((resident.contentId == "NPC_PEDDLER" || resident.contentId == "NPC_PORTER") &&
-            resident.routeIndex == 1 && quest >= 2)
+            resident.routeIndex == 1 && IsShortcutOpen())
             target = Point(60, 72);
         WalkResident(resident, target, dt);
         if (Distance(resident.GetActorLocation() - target) < .3f)
@@ -1022,9 +1022,9 @@ const wchar_t* Tutorial::ResidentStateName(ResidentState state) const
 
 std::wstring Tutorial::ResidentSpeech(const Resident& resident) const
 {
-    if (resident.contentId == "NPC_ELDER" && villageReported)
+    if (resident.contentId == "NPC_ELDER" && sealQuest == SealQuest::Reported)
         return L"덕분에 봉인이 돌아왔소. 이제 주민들과 외곽을 자유롭게 살펴보시오.";
-    if (quest >= 2 && !resident.Hostile())
+    if (IsShortcutOpen() && !resident.Hostile())
         return resident.line + L" 봉인이 돌아와 한숨 돌렸습니다.";
     return resident.line;
 }

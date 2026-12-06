@@ -111,11 +111,11 @@ void Tutorial::Reset()
     hp = 100;
     potions = 0;
     materials = 0;
-    quest = 0;
+    sealQuest = SealQuest::AwaitingRequest;
     herbQuest = HerbQuest::Intro;
     noticeTime = 0;
     dialog = -1;
-    paused = dead = complete = moving = herbalGift = false;
+    paused = dead = moving = herbalGift = false;
     elapsed = 0;
     clock = 0;
     walkPhase = 0;
@@ -219,10 +219,10 @@ bool Tutorial::Walkable(Point p) const
     if (villageTest)
         return true;
 
-    if (quest == 0 && p.x > 38)
+    if (sealQuest == SealQuest::AwaitingRequest && p.x > 38)
         return false;
 
-    return Path(p, quest >= 2);
+    return Path(p, IsShortcutOpen());
 }
 
 void Tutorial::Move(Point& p, Point delta)
@@ -294,7 +294,7 @@ void Tutorial::Key(unsigned char raw, bool down)
         {
             dialog = -1;
         }
-        else if (!dead && !complete)
+        else if (!dead && !IsTutorialComplete())
             paused = !paused;
         ClearInput();
         return;
@@ -313,9 +313,9 @@ void Tutorial::Key(unsigned char raw, bool down)
         return;
     }
 
-    if (key == 13 && (dead || complete))
+    if (key == 13 && (dead || IsTutorialComplete()))
     {
-        if (complete)
+        if (IsTutorialComplete())
             Reset();
         else
         {
@@ -345,7 +345,7 @@ void Tutorial::Key(unsigned char raw, bool down)
         return;
     }
 
-    if (paused || dead || complete || resetRequested)
+    if (paused || dead || IsTutorialComplete() || resetRequested)
         return;
 
     if (key == 'e')
@@ -441,16 +441,15 @@ void Tutorial::Interact()
             dialog = 1;
         else if (dialog == 1)
         {
-            quest = 1;
+            sealQuest = SealQuest::Hunting;
             potions += 3;
             dialog = -1;
             Tell(L"의뢰 수락: 요괴 네 마리를 물리치고 장승의 봉인을 복구하세요.");
         }
-        else
+        else if (dialog == 2 && sealQuest == SealQuest::ReadyToReport)
         {
-            dialog = -1;
-            complete = !villageTest;
-            villageReported = true;
+            dialog = speaker = -1;
+            sealQuest = SealQuest::Reported;
             materials += 5;
             ClearInput();
         }
@@ -467,7 +466,7 @@ void Tutorial::Interact()
     {
         if (speaker == 0)
         {
-            if (villageTest && villageReported)
+            if (villageTest && sealQuest == SealQuest::Reported)
             {
                 dialog = 10;
                 ClearInput();
@@ -491,9 +490,9 @@ void Tutorial::Interact()
                 return;
             }
 
-            dialog = quest >= 2 ? 2 : 0;
+            dialog = IsShortcutOpen() ? 2 : 0;
 
-            if (quest == 1)
+            if (sealQuest == SealQuest::Hunting)
             {
                 dialog = -1;
                 Tell(L"숲길의 요괴 네 마리를 물리친 뒤 장승을 조사하세요.");
@@ -511,29 +510,29 @@ void Tutorial::Interact()
     else if (mode != Mode::Story && !shrineActor->IsPendingDestroy() &&
              Length(PlayerLocation() - ShrineLocation()) < 3.5f)
     {
-        if (quest == 1 && Kills() == 4)
+        if (sealQuest == SealQuest::Hunting && Kills() == 4)
         {
-            quest = 2;
+            sealQuest = SealQuest::ReadyToReport;
             shots.clear();
             hp = 100;
             Tell(L"봉인이 복구되었습니다! 열린 지름길로 이장에게 돌아가세요.");
         }
-        else if (quest == 1)
+        else if (sealQuest == SealQuest::Hunting)
             Tell(L"봉인을 복구하려면 요괴 네 마리를 모두 물리쳐야 합니다.");
-        else if (quest >= 2)
+        else if (IsShortcutOpen())
             Tell(L"장승에 온기가 돌아왔습니다. 이장에게 돌아가세요.");
     }
 }
 
 bool Tutorial::CombatAvailable() const
 {
-    return villageTest || quest != 0 ||
-           (mode == Mode::Story && herbQuest >= HerbQuest::Searching);
+    return villageTest || sealQuest != SealQuest::AwaitingRequest ||
+           (mode == Mode::Story && herbQuest != HerbQuest::Intro && herbQuest != HerbQuest::Offered);
 }
 
 void Tutorial::Attack()
 {
-    if (paused || dead || complete || resetRequested || dialog >= 0 || attackCD > 0 ||
+    if (paused || dead || IsTutorialComplete() || resetRequested || dialog >= 0 || attackCD > 0 ||
         !CombatAvailable())
         return;
 
@@ -620,7 +619,7 @@ void Tutorial::Update(float dt)
 {
     if (speaker >= 0 && residents[speaker].IsPendingDestroy())
         dialog = speaker = -1;
-    if (paused || dead || complete || resetRequested || dialog >= 0)
+    if (paused || dead || IsTutorialComplete() || resetRequested || dialog >= 0)
         return;
 
     elapsed += dt;
@@ -639,7 +638,7 @@ void Tutorial::Update(float dt)
 
 void Tutorial::UpdatePlayer(float dt)
 {
-    if (paused || dead || complete || dialog >= 0)
+    if (paused || dead || IsTutorialComplete() || dialog >= 0)
         return;
 
     auto decay = [dt](float& value)
@@ -1217,7 +1216,7 @@ void Tutorial::Draw()
 
 void Tutorial::DrawTerrain()
 {
-    const int pathState = quest >= 2 ? 1 : 0;
+    const int pathState = IsShortcutOpen() ? 1 : 0;
     const bool shortcutChanged = terrainPathState >= 0 && terrainPathState != pathState;
     terrainPathState = pathState;
 
@@ -1347,7 +1346,7 @@ void Tutorial::DrawShrine()
         r.Ellipse(p + Point(0, -40),
                   k * 15.f,
                   k * 18.f,
-                  quest >= 2 ? Color(.95f, .64f, .24f, .035f) : Color(.15f, .7f, .66f, .025f));
+                  IsShortcutOpen() ? Color(.95f, .64f, .24f, .035f) : Color(.15f, .7f, .66f, .025f));
     r.MaterialQuad(p + Point(-14, -103),
                    p + Point(14, -103),
                    p + Point(14, 0),
@@ -1360,7 +1359,7 @@ void Tutorial::DrawShrine()
     r.Rect(p.x - 7, p.y - 90, 5, 5, Color(.1f, .12f, .1f));
     r.Rect(p.x + 3, p.y - 90, 5, 5, Color(.1f, .12f, .1f));
     r.Line(p + Point(-8, -75), p + Point(9, -78), 3, Color(.1f, .12f, .1f));
-    r.Rect(p.x - 6, p.y - 54, 12, 26, quest >= 2 ? Color(.97f, .8f, .39f) : Color(.46f, .52f, .43f));
+    r.Rect(p.x - 6, p.y - 54, 12, 26, IsShortcutOpen() ? Color(.97f, .8f, .39f) : Color(.46f, .52f, .43f));
     r.Line(p + Point(-3, -49), p + Point(3, -34), 2, Color(.7f, .2f, .16f));
 }
 
@@ -1395,7 +1394,7 @@ void Tutorial::DrawSlash()
 
 void Tutorial::DrawMist()
 {
-    if (quest < 2)
+    if (!IsShortcutOpen())
         for (int i = 0; i < 9; ++i)
         {
             float x = std::fmod(i * 193.f + clock * 9, r.Width() + 300.f) - 150;
@@ -1434,10 +1433,10 @@ void Tutorial::Hud()
     }
     const bool storyIntro = mode == Mode::Story && herbQuest == HerbQuest::Intro;
     const wchar_t* objective = storyIntro ? L"[WASD] 이동 · 이장 만석에게 다가가 [E]로 대화"
-                               : villageTest && villageReported
+                               : villageTest && sealQuest == SealQuest::Reported
                                    ? L"의뢰 완료 · 주민들의 일과와 외곽을 자유롭게 탐험하세요"
-                               : quest == 0 ? L"01  이장 만석에게 말을 걸어 의뢰 받기 [E]"
-                               : quest == 1 ? (Kills() < 4 ? L"02  숲길을 따라 요괴 네 마리 물리치기"
+                               : sealQuest == SealQuest::AwaitingRequest ? L"01  이장 만석에게 말을 걸어 의뢰 받기 [E]"
+                               : sealQuest == SealQuest::Hunting ? (Kills() < 4 ? L"02  숲길을 따라 요괴 네 마리 물리치기"
                                                            : L"03  장승 가까이에서 봉인 복구하기 [E]")
                                             : L"04  열린 지름길로 돌아가 이장에게 보고하기";
     if (mode == Mode::Story && !storyIntro)
@@ -1486,7 +1485,7 @@ void Tutorial::Hud()
     for (size_t i = 0; i < roadBranches; ++i)
         r.Line(mini(branches[i].first), mini(branches[i].second), 2, Color(.65f, .70f, .55f));
 
-    if (quest >= 2)
+    if (IsShortcutOpen())
         r.Line(mini({16, 24}), mini(ShrineLocation()), 2, Color(.9f, .75f, .39f));
 
     for (const auto& resident : residents)
@@ -1555,7 +1554,7 @@ void Tutorial::Hud()
         prompt = L"[E] 약초 꾸러미 줍기";
     else if (mode != Mode::Story && !shrineActor->IsPendingDestroy() &&
              Length(PlayerLocation() - ShrineLocation()) < 3.5f)
-        prompt = quest >= 2 ? L"장승에 온기가 돌아왔습니다" : L"[E] 장승의 봉인 복구";
+        prompt = IsShortcutOpen() ? L"장승에 온기가 돌아왔습니다" : L"[E] 장승의 봉인 복구";
     else
         for (const auto& animal : animals)
             if (!animal.IsPendingDestroy() && animal.hp > 0 &&
@@ -1658,14 +1657,14 @@ void Tutorial::Hud()
                Color(.96f, .79f, .5f));
     }
 
-    if (paused || dead || complete || resetRequested)
+    if (paused || dead || IsTutorialComplete() || resetRequested)
     {
         r.Rect(0, 0, w, h, Color(.015f, .025f, .035f, .8f));
         r.Rect(w * .5f - 310, h * .5f - 90, 620, 180, Color(.045f, .07f, .075f, .99f));
         r.Text(w * .5f - 275,
                h * .5f - 64,
                resetRequested ? L"마을 테스트를 초기화할까요?"
-               : complete     ? L"봉인이 복구되었습니다"
+               : IsTutorialComplete() ? L"봉인이 복구되었습니다"
                : dead         ? L"숲에서 쓰러졌습니다"
                               : L"잠시 쉬어 갑니다",
                Color(.96f, .78f, .45f),
@@ -1673,13 +1672,13 @@ void Tutorial::Hud()
         r.Text(w * .5f - 275,
                h * .5f - 17,
                resetRequested ? L"NPC·적·의뢰·소지품을 처음 상태로 되돌립니다."
-               : complete     ? L"의뢰 완료. 솔내골로 향하는 길이 다시 안전해졌습니다."
+               : IsTutorialComplete() ? L"의뢰 완료. 솔내골로 향하는 길이 다시 안전해졌습니다."
                : dead ? L"마을에서 회복합니다. 완료한 의뢰 진행과 처치는 유지됩니다."
                       : L"일시정지 중에는 적과 야생동물도 움직이지 않습니다.");
         r.Text(w * .5f - 275,
                h * .5f + 33,
                resetRequested ? L"[Enter] 초기화  [Esc] 취소"
-               : complete     ? L"[Enter] 처음부터 다시 시작"
+               : IsTutorialComplete() ? L"[Enter] 처음부터 다시 시작"
                : dead         ? L"[Enter] 마을에서 다시 시작"
                               : L"[Esc] 계속하기",
                Color(.87f, .94f, .85f));
@@ -1912,7 +1911,7 @@ void Tutorial::CreateRouteActors()
     gate->SetDrawFunction(
         [this, actor](Renderer&)
         {
-            if (quest >= 2 || villageTest)
+            if (IsShortcutOpen() || villageTest)
                 return;
             Point p = Project(actor->GetActorLocation());
             r.Line(p + Point(-60, -26), p + Point(60, 26), 6, Color(.48f, .3f, .22f));

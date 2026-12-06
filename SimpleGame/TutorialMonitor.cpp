@@ -112,7 +112,7 @@ struct Tutorial::MonitorSnapshot
 
     unsigned long long sequence = 0;
     long long unixMs = 0;
-    bool villageTest = false, simulationPaused = false, villageReported = false;
+    bool villageTest = false, simulationPaused = false, villageReported = false, shortcutOpen = false;
     int mapSize = 0, quest = 0;
     int npcTotal = 0, npcAlive = 0, population = 0, hostileNpcAlive = 0, alarmed = 0;
     int monstersAlive = 0, banditsAlive = 0, questAlive = 0, animalsAlive = 0;
@@ -164,10 +164,12 @@ void Tutorial::PublishMonitorSnapshot()
                               std::chrono::system_clock::now().time_since_epoch())
                               .count();
         snapshot.villageTest = villageTest;
-        snapshot.simulationPaused = paused || dead || complete || resetRequested || dialog >= 0;
-        snapshot.villageReported = villageReported;
+        snapshot.simulationPaused = paused || dead || IsTutorialComplete() || resetRequested || dialog >= 0;
+        snapshot.villageReported = sealQuest == SealQuest::Reported;
+        snapshot.shortcutOpen = IsShortcutOpen();
         snapshot.mapSize = mapSize;
-        snapshot.quest = quest;
+        // The monitor uses stage 2 for both restored and reported seals.
+        snapshot.quest = snapshot.shortcutOpen ? 2 : sealQuest == SealQuest::Hunting ? 1 : 0;
         snapshot.residents.reserve(residents.size());
 
         static const char* states[] = {
@@ -306,12 +308,12 @@ Tutorial::MonitorResult Tutorial::WriteMonitorSnapshot(MonitorSnapshot snapshot)
                << "},\"villages\":[{\"id\":\"solnaegol\",\"name\":" << JsonText(L"솔내골")
                << ",\"population\":" << population << ",\"alarmed_residents\":" << alarmed << ",\"mood\":"
                << JsonText(alarmed > 0  ? L"경계와 불안"
-                           : quest >= 2 ? L"안도와 복구 준비"
+                           : snapshot.shortcutOpen ? L"안도와 복구 준비"
                                         : L"실종과 봉인 훼손에 대한 불안")
                << ",\"tendency\":" << JsonText(L"생업 유지 · 공동체 보호 · 산길 경계")
                << ",\"assessment_source\":"
                << JsonText(L"분위기: NPC·의뢰 집계 / 성향: 설정 / 소문: 의뢰 단계별 서사") << ",\"rumors\":["
-               << JsonText(quest >= 2 ? L"장승의 봉인이 복구되어 산길 왕래를 준비한다."
+               << JsonText(snapshot.shortcutOpen ? L"장승의 봉인이 복구되어 산길 왕래를 준비한다."
                                       : L"장승 부적이 뜯긴 뒤 요괴가 내려온다고 한다.")
                << ','
                << JsonText(villageTest ? L"윤재가 돌아와 물길을 돌보고 있다."

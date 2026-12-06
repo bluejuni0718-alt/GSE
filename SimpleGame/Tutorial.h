@@ -175,7 +175,26 @@ private:
 
     bool CombatAvailable() const;
     int mapSize = 200;
-    bool villageReported = false, resetRequested = false;
+    enum class SealQuest
+    {
+        AwaitingRequest,
+        Hunting,
+        ReadyToReport,
+        Reported
+    };
+
+    SealQuest sealQuest = SealQuest::AwaitingRequest;
+    bool IsShortcutOpen() const
+    {
+        return sealQuest == SealQuest::ReadyToReport || sealQuest == SealQuest::Reported;
+    }
+
+    bool IsTutorialComplete() const
+    {
+        return mode == Mode::Tutorial && sealQuest == SealQuest::Reported;
+    }
+
+    bool resetRequested = false;
     std::vector<Point> villageCenters;
     int terrainPathState = -1;
     Renderer& r;
@@ -206,8 +225,8 @@ private:
     ActorList<Prop> props{*this};
 
     bool keys[256] = {};
-    bool paused = false, dead = false, complete = false, moving = false, herbalGift = false;
-    int quest = 0, dialog = -1, speaker = -1, potions = 0, materials = 0;
+    bool paused = false, dead = false, moving = false, herbalGift = false;
+    int dialog = -1, speaker = -1, potions = 0, materials = 0;
 
     float hp = 100, elapsed = 0, clock = 0, hitTimer = 0, attackCD = 0, spellCD = 0, dashCD = 0, dashTime = 0;
     float slash = 0, noticeTime = 0, walkPhase = 0;
