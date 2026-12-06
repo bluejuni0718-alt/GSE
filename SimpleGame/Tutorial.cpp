@@ -71,8 +71,37 @@ Tutorial::Tutorial(Renderer& renderer, Mode mode)
                            Point(68, 76)})
         houses.emplace_back(location, "House");
     residents.emplace_back(npc, 1, L"이장 · 만석", L"장승의 봉인이 훼손된 뒤로 숲에서 요괴가 내려오고 있소.");
-    residents.emplace_back(
+    auto& herbalist = residents.emplace_back(
         Point(22, 28), 2, L"약초꾼 · 연화", L"산길에 들기 전 약을 챙기세요. 회복약 두 개를 드릴게요.");
+    if (mode == Mode::Story)
+    {
+        herbalist.home = herbalist.GetActorLocation();
+        herbalist.route = {{22, 24}, {45, 24}, {22, 24}, herbalist.home};
+        herbalist.SetTickGroup(ActorTickGroup::Wildlife);
+        auto* walker = &herbalist;
+        herbalist.SetTickFunction(
+            [this, walker](float dt)
+            {
+                if (!IsShrineRoadOpen())
+                    return;
+
+                const Point target = walker->route[walker->routeIndex];
+                const Point delta = target - walker->GetActorLocation();
+                const float distance = Length(delta);
+                if (distance < .1f)
+                {
+                    walker->routeIndex = (walker->routeIndex + 1) % walker->route.size();
+                    return;
+                }
+
+                const Point previous = walker->GetActorLocation();
+                walker->direction = Unit(delta);
+                Move(*walker, walker->direction * std::min(distance, walker->speed * dt));
+                const float traveled = Length(walker->GetActorLocation() - previous);
+                walker->walking = traveled > .0001f;
+                walker->phase += traveled * 3;
+            });
+    }
     residents.emplace_back(
         Point(26, 42), 1, L"농부 · 돌쇠", L"노루와 산토끼는 먼저 덤비지 않아요. 놀라지 않게 지나가세요.");
     residents.emplace_back(
@@ -121,6 +150,16 @@ void Tutorial::Reset()
     sealQuest = SealQuest::AwaitingRequest;
     herbQuest = HerbQuest::Intro;
     patrolQuest = PatrolQuest::NotStarted;
+    chapterThreeStarted = false;
+    if (mode == Mode::Story)
+    {
+        auto& herbalist = residents[1];
+        herbalist.SetActorLocation(herbalist.home);
+        herbalist.direction = Point(1, 0);
+        herbalist.routeIndex = 0;
+        herbalist.walking = false;
+        herbalist.phase = 0;
+    }
     noticeTime = 0;
     dialog = -1;
     paused = dead = moving = herbalGift = false;
@@ -230,6 +269,9 @@ bool Tutorial::Walkable(Point p) const
     const bool forestRoadClosed = mode == Mode::Story ? !IsForestRoadOpen()
                                                       : sealQuest == SealQuest::AwaitingRequest;
     if (forestRoadClosed && p.x > ForestEntranceX)
+        return false;
+
+    if (mode == Mode::Story && !IsShrineRoadOpen() && IsInsideShrineApproach(p))
         return false;
 
     return Path(p, IsShortcutOpen());
@@ -463,7 +505,7 @@ void Tutorial::Interact()
             patrolQuest = PatrolQuest::Reported;
             dialog = speaker = -1;
             ClearInput();
-            Tell(L"순찰 장비에서 발견한 제단 단서를 만석에게 보고했습니다.");
+            Tell(L"제단 길이 열렸습니다. 연화는 다시 숲길로 약초를 캐러 갑니다.");
         }
         else if (dialog == 0)
             dialog = 1;
@@ -520,7 +562,7 @@ void Tutorial::Interact()
                 else if (patrolQuest == PatrolQuest::ReadyToReport)
                     dialog = PatrolReportDialog;
                 else
-                    Tell(L"제단으로 향했다는 단서를 잘 들었소.");
+                    Tell(L"고갯길을 넘어 열린 입구를 지나면 오래된 제단이 보일 거요.");
 
                 ClearInput();
                 return;
@@ -723,6 +765,13 @@ void Tutorial::UpdatePlayer(float dt)
     {
         patrolQuest = PatrolQuest::InspectTracks;
         Tell(L"제2장 · 숲길의 흔적");
+    }
+
+    if (IsShrineRoadOpen() && !chapterThreeStarted &&
+        !IsInsideShrineApproach(previous) && IsInsideShrineApproach(current))
+    {
+        chapterThreeStarted = true;
+        Tell(L"제3장 · 잠든 제단");
     }
 
     float traveled = Length(current - previous);
@@ -1343,7 +1392,9 @@ void Tutorial::DrawResident(const Resident& resident)
     }
     Point p = Project(resident.GetActorLocation());
     r.Ellipse(p, 17, 7, Color(.01f, .02f, .025f, .5f));
-    r.Person(p, resident.style, 0, 0);
+    const int frame = resident.walking ? 1 + int(resident.phase) % 6 : 0;
+    const int direction = resident.walking ? SpriteDirection(resident.direction) : 0;
+    r.Person(p, resident.style, direction, frame);
 }
 
 void Tutorial::DrawEnemy(const Enemy& e)
@@ -1511,13 +1562,16 @@ void Tutorial::Hud()
             objective = L"고갯길에서 버려진 순찰 장비 조사하기 [E]";
         else if (patrolQuest == PatrolQuest::ReadyToReport)
             objective = L"마을의 이장 만석에게 제단 단서 보고하기 [E]";
+        else if (!chapterThreeStarted)
+            objective = L"고갯길 너머 열린 제단 입구 지나기";
         else
-            objective = L"순찰대의 흔적 조사 완료";
+            objective = L"안개가 드리운 오래된 제단으로 다가가기";
     }
 
     r.Rect(18, 110, std::min(w - 230, 570.f), 60, Color(.025f, .045f, .05f, .9f));
     const wchar_t* heading = mode == Mode::Story
                                  ? (storyIntro ? L"솔내골 도입부"
+                                    : chapterThreeStarted ? L"제3장 · 잠든 제단"
                                     : patrolQuest != PatrolQuest::NotStarted ? L"제2장 · 숲길의 흔적"
                                                                              : L"제1장 · 낯선 마을")
                                  : L"주요 의뢰  ·  솔내골의 꺼진 장승";
@@ -1583,17 +1637,18 @@ void Tutorial::Hud()
         r.Rect(p.x - 2, p.y - 5, 4, 10, Color(.54f, 1, .52f));
         r.Rect(p.x - 5, p.y - 2, 10, 4, Color(.54f, 1, .52f));
     }
-    if (IsForestRoadOpen() && patrolQuest != PatrolQuest::Reported)
+    if (IsForestRoadOpen() && !chapterThreeStarted)
     {
         const Point destination = patrolQuest == PatrolQuest::NotStarted ? Point(ForestEntranceX, 24)
                                   : patrolQuest == PatrolQuest::InspectTracks ? forestTrailMarker
                                   : patrolQuest == PatrolQuest::SearchEquipment ? patrolEquipmentLocation
-                                                                                : residents[0].GetActorLocation();
+                                  : patrolQuest == PatrolQuest::ReadyToReport ? residents[0].GetActorLocation()
+                                                                              : shrineEntrance;
         const Point p = mini(destination);
         r.Rect(p.x - 1.5f, p.y - 4, 3, 8, Color(1, .82f, .36f));
         r.Rect(p.x - 4, p.y - 1.5f, 8, 3, Color(1, .82f, .36f));
     }
-    if (mode != Mode::Story && !shrineActor->IsPendingDestroy())
+    if ((mode != Mode::Story || chapterThreeStarted) && !shrineActor->IsPendingDestroy())
     {
         const Point p = mini(ShrineLocation());
         r.Ellipse(p, 5, 5, Color(.02f, .03f, .03f));
@@ -1713,7 +1768,7 @@ void Tutorial::Hud()
         else if (dialog == PatrolReportDialog)
         {
             r.Text(w * .5f - 350, h * .5f - 42, L"순찰대 장비에 오래된 제단을 가리키는 표식이 남아 있었다고?");
-            r.Text(w * .5f - 350, h * .5f - 10, L"그렇다면 순찰대가 제단 쪽으로 향했겠구려. 살펴봐 줘서 고맙소.");
+            r.Text(w * .5f - 350, h * .5f - 10, L"제단 길을 열겠소. 연화에게도 숲길을 다시 써도 된다고 전하겠소.");
         }
         else if (dialog == 0)
         {
@@ -2011,6 +2066,26 @@ void Tutorial::CreateRouteActors()
                 {
                     r.Line(nearPost + Point(0, -18), farPost + Point(0, -18), 6, wood);
                     r.Line(nearPost + Point(0, -35), farPost + Point(0, -35), 6, wood);
+                }
+            });
+
+        auto shrineGate = SpawnActor<Actor>(shrineEntrance, "ShrineEntrance");
+        shrineGate->AttachTo(environmentRoot);
+        auto* shrineGateActor = shrineGate.get();
+        shrineGate->SetDrawFunction(
+            [this, shrineGateActor](Renderer&)
+            {
+                const Point center = shrineGateActor->GetActorLocation();
+                const Point left = Project(center + Point(-5.2f, 0));
+                const Point right = Project(center + Point(5.2f, 0));
+                const Color wood(.42f, .29f, .22f);
+                r.Line(left, left + Point(0, -55), 10, wood);
+                r.Line(right, right + Point(0, -55), 10, wood);
+                r.Line(left + Point(0, -51), right + Point(0, -51), 7, wood);
+                if (!IsShrineRoadOpen())
+                {
+                    r.Line(left + Point(0, -15), right + Point(0, -15), 6, wood);
+                    r.Line(left + Point(0, -33), right + Point(0, -33), 6, wood);
                 }
             });
 

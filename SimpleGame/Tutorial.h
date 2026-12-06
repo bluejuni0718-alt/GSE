@@ -190,6 +190,19 @@ private:
     bool CanInspectPatrolTracks() const;
     bool CanInspectPatrolEquipment() const;
 
+    const Point shrineEntrance{176, 152};
+    bool chapterThreeStarted = false;
+
+    bool IsShrineRoadOpen() const
+    {
+        return mode == Mode::Story && patrolQuest == PatrolQuest::Reported;
+    }
+
+    bool IsInsideShrineApproach(Point location) const
+    {
+        return location.x >= shrineEntrance.x - 12 && location.y > shrineEntrance.y;
+    }
+
     bool IsForestRoadOpen() const
     {
         return mode == Mode::Story && herbQuest == HerbQuest::Complete;
