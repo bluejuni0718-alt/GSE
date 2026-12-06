@@ -55,6 +55,13 @@ Tutorial::Tutorial(Renderer& renderer, Mode mode)
     road = {{10, 24}, {76, 24}, {76, 120}, {176, 120}, {176, 176}};
     branches = {
         {{76, 24}, {140, 24}}, {{140, 24}, {176, 52}}, {{76, 120}, {30, 145}}, {{30, 145}, {60, 180}}};
+    if (mode == Mode::Story)
+    {
+        const Point bend(54, 38);
+        branches.emplace_back(forestTrailMarker, bend);
+        branches.emplace_back(bend, patrolEquipmentLocation);
+    }
+
     for (Point location : {Point(6, 28),
                            Point(20, 14),
                            Point(26, 36),
@@ -407,6 +414,12 @@ bool Tutorial::CanInspectPatrolTracks() const
     return patrolQuest == PatrolQuest::InspectTracks && Length(PlayerLocation() - forestTrailMarker) < 2.f;
 }
 
+bool Tutorial::CanInspectPatrolEquipment() const
+{
+    return patrolQuest == PatrolQuest::SearchEquipment &&
+           Length(PlayerLocation() - patrolEquipmentLocation) < 2.f;
+}
+
 void Tutorial::Interact()
 {
     if (speaker >= 0 && residents[speaker].IsPendingDestroy())
@@ -495,8 +508,10 @@ void Tutorial::Interact()
                     Tell(L"순찰대가 동쪽 숲길로 갔소. 열린 입구를 지나 흔적을 살펴보시오.");
                 else if (patrolQuest == PatrolQuest::InspectTracks)
                     Tell(L"순찰대가 지나간 흔적은 숲길을 따라가면 보일 것이오.");
-                else
+                else if (patrolQuest == PatrolQuest::SearchEquipment)
                     Tell(L"발자국이 향한 고갯길에서 순찰 장비를 찾아보시오.");
+                else
+                    Tell(L"장비에 제단을 가리키는 표식이 있다니, 순찰대가 그쪽으로 향했겠소.");
 
                 ClearInput();
                 return;
@@ -522,7 +537,14 @@ void Tutorial::Interact()
     else if (CanInspectPatrolTracks())
     {
         patrolQuest = PatrolQuest::SearchEquipment;
-        Tell(L"순찰대의 발자국이 고갯길로 이어집니다. 버려진 장비를 찾아보세요.");
+        enemies.emplace_back(Point(65, 24), 0, 75.f).questTarget = false;
+        enemies.emplace_back(Point(75, 24), 0, 75.f).questTarget = false;
+        Tell(L"고갯길로 간 발자국이다. 요괴가 있는 큰길이나 옆 샛길로 갈 수 있다.");
+    }
+    else if (CanInspectPatrolEquipment())
+    {
+        patrolQuest = PatrolQuest::ReadyToReport;
+        Tell(L"버려진 순찰 장비에 오래된 제단을 가리키는 표식이 남아 있습니다.");
     }
     else if (mode != Mode::Story && !shrineActor->IsPendingDestroy() &&
              Length(PlayerLocation() - ShrineLocation()) < 3.5f)
@@ -1476,8 +1498,10 @@ void Tutorial::Hud()
             objective = L"동쪽 큰길을 따라 열린 숲 입구 지나기";
         else if (patrolQuest == PatrolQuest::InspectTracks)
             objective = L"숲길에서 순찰대의 발자국 조사하기 [E]";
+        else if (patrolQuest == PatrolQuest::SearchEquipment)
+            objective = L"고갯길에서 버려진 순찰 장비 조사하기 [E]";
         else
-            objective = L"고갯길에서 버려진 순찰 장비 찾기";
+            objective = L"순찰 장비에서 제단으로 향하는 단서 발견";
     }
 
     r.Rect(18, 110, std::min(w - 230, 570.f), 60, Color(.025f, .045f, .05f, .9f));
@@ -1548,11 +1572,11 @@ void Tutorial::Hud()
         r.Rect(p.x - 2, p.y - 5, 4, 10, Color(.54f, 1, .52f));
         r.Rect(p.x - 5, p.y - 2, 10, 4, Color(.54f, 1, .52f));
     }
-    if (IsForestRoadOpen())
+    if (IsForestRoadOpen() && patrolQuest != PatrolQuest::ReadyToReport)
     {
         const Point destination = patrolQuest == PatrolQuest::NotStarted ? Point(ForestEntranceX, 24)
                                   : patrolQuest == PatrolQuest::InspectTracks ? forestTrailMarker
-                                                                             : patrolEquipmentSearchLocation;
+                                                                             : patrolEquipmentLocation;
         const Point p = mini(destination);
         r.Rect(p.x - 1.5f, p.y - 4, 3, 8, Color(1, .82f, .36f));
         r.Rect(p.x - 4, p.y - 1.5f, 8, 3, Color(1, .82f, .36f));
@@ -1594,6 +1618,8 @@ void Tutorial::Hud()
         prompt = L"[E] 약초 꾸러미 줍기";
     else if (CanInspectPatrolTracks())
         prompt = L"[E] 순찰대의 발자국 조사";
+    else if (CanInspectPatrolEquipment())
+        prompt = L"[E] 버려진 순찰 장비 조사";
     else if (mode != Mode::Story && !shrineActor->IsPendingDestroy() &&
              Length(PlayerLocation() - ShrineLocation()) < 3.5f)
         prompt = IsShortcutOpen() ? L"장승에 온기가 돌아왔습니다" : L"[E] 장승의 봉인 복구";
@@ -1983,6 +2009,23 @@ void Tutorial::CreateRouteActors()
                 r.Ellipse(p + Point(-5, 4), 5, 3, tracks);
                 r.Ellipse(p + Point(8, 6), 5, 3, tracks);
                 r.Ellipse(p + Point(21, 16), 5, 3, tracks);
+            });
+
+        auto equipment = SpawnActor<Actor>(patrolEquipmentLocation, "PatrolEquipment");
+        equipment->AttachTo(environmentRoot);
+        auto* equipmentActor = equipment.get();
+        equipment->SetDrawFunction(
+            [this, equipmentActor](Renderer&)
+            {
+                if (patrolQuest != PatrolQuest::SearchEquipment && patrolQuest != PatrolQuest::ReadyToReport)
+                    return;
+
+                const Point p = Project(equipmentActor->GetActorLocation());
+                r.Ellipse(p, 24, 9, Color(.04f, .05f, .04f, .6f));
+                r.Line(p + Point(-19, 3), p + Point(20, -17), 4, Color(.46f, .3f, .18f));
+                r.Triangle(p + Point(17, -18), p + Point(25, -19), p + Point(21, -13), Color(.69f, .73f, .69f));
+                r.Ellipse(p + Point(-5, -5), 12, 8, Color(.63f, .42f, .24f));
+                r.Line(p + Point(-11, -7), p + Point(1, -3), 3, Color(.91f, .74f, .42f));
             });
         return;
     }
