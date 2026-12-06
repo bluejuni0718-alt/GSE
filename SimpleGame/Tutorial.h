@@ -16,6 +16,7 @@ public:
     {
         FinishMonitorSnapshot(true);
         ShutdownActors();
+        r.ClearCachedGeometry(this);
     }
 
     void Update(float dt) override;

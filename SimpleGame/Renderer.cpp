@@ -262,7 +262,8 @@ Renderer::Renderer(int w, int h)
 
 Renderer::~Renderer()
 {
-    ClearCachedGeometry();
+    while (!geometryCache.empty())
+        ClearCachedGeometry(geometryCache.begin()->first);
     for (GLuint texture : animationTextures)
         glDeleteTextures(1, &texture);
     glDeleteQueries(GLsizei(gpuQueries.size()), gpuQueries.data());
@@ -391,15 +392,17 @@ void Renderer::UseTexture(GLuint texture)
     batchTextures[textureCount++] = texture;
 }
 
-void Renderer::DrawCachedGeometry(int key, Point offset, const std::function<void()>& builder)
+void Renderer::DrawCachedGeometry(const void* map, int x, int y, Point offset, const std::function<void()>& builder)
 {
     Flush();
-    auto found = geometryCache.find(key);
-    if (found == geometryCache.end())
+    auto& chunks = geometryCache[map];
+    const auto key = std::make_pair(x, y);
+    auto found = chunks.find(key);
+    if (found == chunks.end())
     {
         ProfileScope scope(ProfileMetric::TerrainBuildMs);
         Profiler::Get().Record(ProfileMetric::TerrainMisses);
-        found = geometryCache.emplace(key, std::vector<StaticBatch>{}).first;
+        found = chunks.emplace(key, std::vector<StaticBatch>{}).first;
         recordingGeometry = &found->second;
         builder();
         Flush();
@@ -426,23 +429,36 @@ void Renderer::DrawCachedGeometry(int key, Point offset, const std::function<voi
     glUseProgram(0);
 }
 
-void Renderer::InvalidateCachedGeometry(int key)
+void Renderer::InvalidateCachedGeometry(const void* map, int x, int y)
 {
-    auto found = geometryCache.find(key);
-    if (found == geometryCache.end())
+    auto owner = geometryCache.find(map);
+    if (owner == geometryCache.end())
+        return;
+
+    auto& chunks = owner->second;
+    auto found = chunks.find({x, y});
+    if (found == chunks.end())
         return;
     for (const auto& batch : found->second)
     {
         glDeleteBuffers(1, &batch.buffer);
         glDeleteVertexArrays(1, &batch.vao);
     }
-    geometryCache.erase(found);
+    chunks.erase(found);
 }
 
-void Renderer::ClearCachedGeometry()
+void Renderer::ClearCachedGeometry(const void* map)
 {
-    while (!geometryCache.empty())
-        InvalidateCachedGeometry(geometryCache.begin()->first);
+    auto owner = geometryCache.find(map);
+    if (owner == geometryCache.end())
+        return;
+
+    while (!owner->second.empty())
+    {
+        const auto key = owner->second.begin()->first;
+        InvalidateCachedGeometry(map, key.first, key.second);
+    }
+    geometryCache.erase(owner);
 }
 
 void Renderer::BeginGpuProfile()

@@ -483,7 +483,7 @@ void Tutorial::ResetVillage()
     enemies[0].home = Point(82, 24);
     enemies[0].SetActorLocation(enemies[0].home);
     SpawnVillageEnemies();
-    r.ClearCachedGeometry();
+    r.ClearCachedGeometry(this);
     terrainPathState = -1;
 }
 

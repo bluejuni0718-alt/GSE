@@ -28,6 +28,9 @@ namespace
         return a.x * b.x + a.y * b.y;
     }
 
+    const Point ShortcutStart(16, 24);
+    constexpr float ShortcutRadius = 3.8f;
+
     float SegmentDistance(Point p, Point a, Point b)
     {
         Point d = b - a;
@@ -183,7 +186,7 @@ bool Tutorial::Path(Point p, bool shortcut) const
     if (Length(p - Point(130, 24)) < 10 || Length(p - Point(30, 145)) < 9)
         return true;
 
-    if (shortcut && SegmentDistance(p, Point(16, 24), ShrineLocation()) < 3.8f)
+    if (shortcut && SegmentDistance(p, ShortcutStart, ShrineLocation()) < ShortcutRadius)
         return true;
 
     return false;
@@ -1167,11 +1170,15 @@ void Tutorial::Draw()
 void Tutorial::DrawTerrain()
 {
     const int pathState = quest >= 2 ? 1 : 0;
-    if (terrainPathState != pathState)
+    const bool shortcutChanged = terrainPathState >= 0 && terrainPathState != pathState;
+    terrainPathState = pathState;
+
+    const auto materialAt = [&](Point tile, bool shortcut)
     {
-        r.ClearCachedGeometry();
-        terrainPathState = pathState;
-    }
+        if (Length(tile - npc) < 10 || Length(tile - Point(130, 24)) < 9)
+            return Renderer::Stone;
+        return Path(tile, shortcut) ? Renderer::Dirt : Renderer::Grass;
+    };
 
     const Point offset = Project(Point());
     const auto projectFixed = [](Point p)
@@ -1184,13 +1191,31 @@ void Tutorial::DrawTerrain()
         {
             const int x0 = cx * 32, y0 = cy * 32;
             const int x1 = std::min(mapSize, x0 + 32), y1 = std::min(mapSize, y0 + 32);
+            if (shortcutChanged)
+            {
+                bool changed = false;
+                for (int y = y0; y < y1 && !changed; ++y)
+                    for (int x = x0; x < x1; ++x)
+                    {
+                        const Point tile{float(x), float(y)};
+                        if (SegmentDistance(tile, ShortcutStart, ShrineLocation()) < ShortcutRadius &&
+                            materialAt(tile, false) != materialAt(tile, true))
+                        {
+                            changed = true;
+                            break;
+                        }
+                    }
+                if (changed)
+                    r.InvalidateCachedGeometry(this, cx, cy);
+            }
+
             const Point center = Project(Point((x0 + x1 - 1) * .5f, (y0 + y1 - 1) * .5f));
             const float radiusX = (x1 - x0 + y1 - y0) * 18.f, radiusY = radiusX * .5f;
             if (center.x + radiusX < 0 || center.x - radiusX > r.Width() || center.y + radiusY < 0 ||
                 center.y - radiusY > r.Height())
                 continue;
 
-            r.DrawCachedGeometry(1000 + cy * chunks + cx,
+            r.DrawCachedGeometry(this, cx, cy,
                                  offset,
                                  [&]()
                                  {
@@ -1198,12 +1223,7 @@ void Tutorial::DrawTerrain()
                                          for (int y = y0; y < y1; ++y)
                                          {
                                              const Point world{float(x), float(y)};
-                                             const bool trail = Path(world, quest >= 2);
-                                             const bool village = Length(world - npc) < 10 ||
-                                                                  Length(world - Point(130, 24)) < 9;
-                                             const auto material = village ? Renderer::Stone
-                                                                   : trail ? Renderer::Dirt
-                                                                           : Renderer::Grass;
+                                             const auto material = materialAt(world, pathState != 0);
                                              const float shade = .84f + ((x * 17 + y * 31) % 13) * .009f;
                                              r.MaterialQuad(projectFixed(world + Point(-.5f, -.5f)),
                                                             projectFixed(world + Point(.5f, -.5f)),

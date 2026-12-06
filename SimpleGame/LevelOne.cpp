@@ -102,7 +102,7 @@ void LevelOne::GenerateMap()
 {
     meleePending = false;
     attackCooldown = slashTime = 0;
-    renderer.ClearCachedGeometry();
+    renderer.ClearCachedGeometry(this);
     observedObstacleRevision = 0;
     tiles.assign(MapCells, {});
     float riverPhase = float(random() % 1000) / 100.f;
@@ -800,7 +800,7 @@ void LevelOne::DrawWorld()
                 center.y - radiusY > renderer.Height())
                 continue;
 
-            renderer.DrawCachedGeometry(cy * chunkColumns + cx,
+            renderer.DrawCachedGeometry(this, cx, cy,
                                         offset,
                                         [&]()
                                         {
@@ -1295,8 +1295,7 @@ void LevelOne::SynchronizeObstacles()
             tiles[i].blocked = obstacleScratch[i];
             navigationDirty = true;
             pathTimer = 0;
-            constexpr int chunkColumns = (MapSize + 31) / 32;
-            renderer.InvalidateCachedGeometry((i / MapSize / 32) * chunkColumns + (i % MapSize / 32));
+            renderer.InvalidateCachedGeometry(this, i % MapSize / 32, i / MapSize / 32);
         }
 }
 
