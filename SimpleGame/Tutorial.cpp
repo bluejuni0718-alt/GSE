@@ -458,6 +458,13 @@ void Tutorial::Interact()
             dialog = speaker = -1;
             Tell(L"회복약 한 개를 받았습니다. 동쪽 큰길의 숲 입구가 열렸습니다.");
         }
+        else if (dialog == PatrolReportDialog && patrolQuest == PatrolQuest::ReadyToReport)
+        {
+            patrolQuest = PatrolQuest::Reported;
+            dialog = speaker = -1;
+            ClearInput();
+            Tell(L"순찰 장비에서 발견한 제단 단서를 만석에게 보고했습니다.");
+        }
         else if (dialog == 0)
             dialog = 1;
         else if (dialog == 1)
@@ -510,8 +517,10 @@ void Tutorial::Interact()
                     Tell(L"순찰대가 지나간 흔적은 숲길을 따라가면 보일 것이오.");
                 else if (patrolQuest == PatrolQuest::SearchEquipment)
                     Tell(L"발자국이 향한 고갯길에서 순찰 장비를 찾아보시오.");
+                else if (patrolQuest == PatrolQuest::ReadyToReport)
+                    dialog = PatrolReportDialog;
                 else
-                    Tell(L"장비에 제단을 가리키는 표식이 있다니, 순찰대가 그쪽으로 향했겠소.");
+                    Tell(L"제단으로 향했다는 단서를 잘 들었소.");
 
                 ClearInput();
                 return;
@@ -544,7 +553,7 @@ void Tutorial::Interact()
     else if (CanInspectPatrolEquipment())
     {
         patrolQuest = PatrolQuest::ReadyToReport;
-        Tell(L"버려진 순찰 장비에 오래된 제단을 가리키는 표식이 남아 있습니다.");
+        Tell(L"장비에 오래된 제단을 가리키는 표식이 있습니다. 만석에게 보고하세요.");
     }
     else if (mode != Mode::Story && !shrineActor->IsPendingDestroy() &&
              Length(PlayerLocation() - ShrineLocation()) < 3.5f)
@@ -1500,8 +1509,10 @@ void Tutorial::Hud()
             objective = L"숲길에서 순찰대의 발자국 조사하기 [E]";
         else if (patrolQuest == PatrolQuest::SearchEquipment)
             objective = L"고갯길에서 버려진 순찰 장비 조사하기 [E]";
+        else if (patrolQuest == PatrolQuest::ReadyToReport)
+            objective = L"마을의 이장 만석에게 제단 단서 보고하기 [E]";
         else
-            objective = L"순찰 장비에서 제단으로 향하는 단서 발견";
+            objective = L"순찰대의 흔적 조사 완료";
     }
 
     r.Rect(18, 110, std::min(w - 230, 570.f), 60, Color(.025f, .045f, .05f, .9f));
@@ -1572,11 +1583,12 @@ void Tutorial::Hud()
         r.Rect(p.x - 2, p.y - 5, 4, 10, Color(.54f, 1, .52f));
         r.Rect(p.x - 5, p.y - 2, 10, 4, Color(.54f, 1, .52f));
     }
-    if (IsForestRoadOpen() && patrolQuest != PatrolQuest::ReadyToReport)
+    if (IsForestRoadOpen() && patrolQuest != PatrolQuest::Reported)
     {
         const Point destination = patrolQuest == PatrolQuest::NotStarted ? Point(ForestEntranceX, 24)
                                   : patrolQuest == PatrolQuest::InspectTracks ? forestTrailMarker
-                                                                             : patrolEquipmentLocation;
+                                  : patrolQuest == PatrolQuest::SearchEquipment ? patrolEquipmentLocation
+                                                                                : residents[0].GetActorLocation();
         const Point p = mini(destination);
         r.Rect(p.x - 1.5f, p.y - 4, 3, 8, Color(1, .82f, .36f));
         r.Rect(p.x - 4, p.y - 1.5f, 8, 3, Color(1, .82f, .36f));
@@ -1612,7 +1624,9 @@ void Tutorial::Hud()
     int nearby = NearbyResident();
     std::wstring prompt;
 
-    if (nearby >= 0)
+    if (nearby == 0 && patrolQuest == PatrolQuest::ReadyToReport)
+        prompt = L"[E] 이장 만석에게 제단 단서 보고";
+    else if (nearby >= 0)
         prompt = L"[E] " + residents[nearby].name + L" · 대화";
     else if (herbQuest == HerbQuest::Searching && Length(PlayerLocation() - herbBundleLocation) < HerbPickupRange)
         prompt = L"[E] 약초 꾸러미 줍기";
@@ -1696,6 +1710,11 @@ void Tutorial::Hud()
             r.Text(w * .5f - 350, h * .5f - 42, L"그래, 이 꾸러미요. 덕분에 오늘 약을 지을 수 있겠소.");
             r.Text(w * .5f - 350, h * .5f - 10, L"회복약을 받으시오. 순찰대는 동쪽 숲길로 갔소. 입구를 열어 두겠소.");
         }
+        else if (dialog == PatrolReportDialog)
+        {
+            r.Text(w * .5f - 350, h * .5f - 42, L"순찰대 장비에 오래된 제단을 가리키는 표식이 남아 있었다고?");
+            r.Text(w * .5f - 350, h * .5f - 10, L"그렇다면 순찰대가 제단 쪽으로 향했겠구려. 살펴봐 줘서 고맙소.");
+        }
         else if (dialog == 0)
         {
             r.Text(w * .5f - 350, h * .5f - 42, L"산길 장승의 부적이 뜯긴 뒤로 요괴가 내려오고 있소.");
@@ -1719,6 +1738,7 @@ void Tutorial::Hud()
                h * .5f + 60,
                dialog == HerbOfferDialog  ? L"[E] 의뢰 받기    [Esc] 닫기"
                : dialog == HerbReportDialog ? L"[E] 꾸러미 전하기    [Esc] 닫기"
+               : dialog == PatrolReportDialog ? L"[E] 보고 마치기    [Esc] 닫기"
                : dialog == 2                ? L"[E] 의뢰 완료 · 영혼 재료 5개 획득"
                : dialog >= 10 ? L"[E] 대화 마치기    [Esc] 닫기"
                               : L"[E] 계속    [Esc] 닫기",
@@ -2017,7 +2037,7 @@ void Tutorial::CreateRouteActors()
         equipment->SetDrawFunction(
             [this, equipmentActor](Renderer&)
             {
-                if (patrolQuest != PatrolQuest::SearchEquipment && patrolQuest != PatrolQuest::ReadyToReport)
+                if (patrolQuest == PatrolQuest::NotStarted || patrolQuest == PatrolQuest::InspectTracks)
                     return;
 
                 const Point p = Project(equipmentActor->GetActorLocation());

@@ -181,9 +181,11 @@ private:
         NotStarted,
         InspectTracks,
         SearchEquipment,
-        ReadyToReport
+        ReadyToReport,
+        Reported
     };
 
+    static constexpr int PatrolReportDialog = 5;
     PatrolQuest patrolQuest = PatrolQuest::NotStarted;
     bool CanInspectPatrolTracks() const;
     bool CanInspectPatrolEquipment() const;
