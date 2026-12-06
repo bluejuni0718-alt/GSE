@@ -45,8 +45,8 @@ namespace
     }
 }
 
-Tutorial::Tutorial(Renderer& renderer, bool testVillage)
-    : villageTest(testVillage), mapSize(testVillage ? 400 : 200), r(renderer),
+Tutorial::Tutorial(Renderer& renderer, Mode mode)
+    : mode(mode), villageTest(mode == Mode::VillageTest), mapSize(villageTest ? 400 : 200), r(renderer),
       playerActor(SpawnActor<Actor>(Point(10, 24), "Player")),
       shrineActor(SpawnActor<Actor>(Point(176, 176), "Shrine"))
 {
@@ -112,6 +112,8 @@ void Tutorial::Reset()
     potions = 0;
     materials = 0;
     quest = 0;
+    herbQuest = HerbQuest::Intro;
+    noticeTime = 0;
     dialog = -1;
     paused = dead = complete = moving = herbalGift = false;
     elapsed = 0;
@@ -122,10 +124,13 @@ void Tutorial::Reset()
     hitTimer = attackCD = spellCD = dashCD = dashTime = slash = 0;
     shots.clear();
     enemies.clear();
-    enemies.emplace_back(Point(54, 24), 0, 100.f);
-    enemies.emplace_back(Point(76, 96), 0, 140.f);
-    enemies.emplace_back(Point(80, 102), 1, 100.f);
-    enemies.emplace_back(Point(176, 170), 2, 250.f);
+    if (mode != Mode::Story)
+    {
+        enemies.emplace_back(Point(54, 24), 0, 100.f);
+        enemies.emplace_back(Point(76, 96), 0, 140.f);
+        enemies.emplace_back(Point(80, 102), 1, 100.f);
+        enemies.emplace_back(Point(176, 170), 2, 250.f);
+    }
     animals.clear();
     const Point habitats[] = {
         {30, 28}, {36, 24}, {59, 27}, {72, 65}, {92, 119}, {128, 26}, {174, 140}, {32, 146}, {58, 176}};
@@ -418,7 +423,21 @@ void Tutorial::Interact()
 
     if (dialog >= 0)
     {
-        if (dialog == 0)
+        if (dialog == HerbOfferDialog)
+        {
+            herbQuest = HerbQuest::Searching;
+            enemies.emplace_back(Point(33, 24), 0, 50.f).questTarget = false;
+            dialog = speaker = -1;
+            Tell(L"의뢰 수락: 숲 입구의 약초 꾸러미를 찾아오세요.");
+        }
+        else if (dialog == HerbReportDialog)
+        {
+            herbQuest = HerbQuest::Complete;
+            ++potions;
+            dialog = speaker = -1;
+            Tell(L"약초 꾸러미를 돌려주고 회복약 한 개를 받았습니다.");
+        }
+        else if (dialog == 0)
             dialog = 1;
         else if (dialog == 1)
         {
@@ -454,6 +473,24 @@ void Tutorial::Interact()
                 ClearInput();
                 return;
             }
+            if (mode == Mode::Story)
+            {
+                if (herbQuest == HerbQuest::Intro)
+                    herbQuest = HerbQuest::Offered;
+
+                if (herbQuest == HerbQuest::Offered)
+                    dialog = HerbOfferDialog;
+                else if (herbQuest == HerbQuest::ReadyToReport)
+                    dialog = HerbReportDialog;
+                else if (herbQuest == HerbQuest::Searching)
+                    Tell(L"숲 입구 큰길 오른쪽에서 약초 꾸러미를 찾아보시오.");
+                else
+                    Tell(L"약초를 찾아줘서 고맙소.");
+
+                ClearInput();
+                return;
+            }
+
             dialog = quest >= 2 ? 2 : 0;
 
             if (quest == 1)
@@ -466,7 +503,13 @@ void Tutorial::Interact()
             dialog = 10;
         ClearInput();
     }
-    else if (!shrineActor->IsPendingDestroy() && Length(PlayerLocation() - ShrineLocation()) < 3.5f)
+    else if (herbQuest == HerbQuest::Searching && Length(PlayerLocation() - herbBundleLocation) < HerbPickupRange)
+    {
+        herbQuest = HerbQuest::ReadyToReport;
+        Tell(L"약초 꾸러미를 찾았습니다. 이장 만석에게 돌아가세요.");
+    }
+    else if (mode != Mode::Story && !shrineActor->IsPendingDestroy() &&
+             Length(PlayerLocation() - ShrineLocation()) < 3.5f)
     {
         if (quest == 1 && Kills() == 4)
         {
@@ -482,10 +525,16 @@ void Tutorial::Interact()
     }
 }
 
+bool Tutorial::CombatAvailable() const
+{
+    return villageTest || quest != 0 ||
+           (mode == Mode::Story && herbQuest >= HerbQuest::Searching);
+}
+
 void Tutorial::Attack()
 {
     if (paused || dead || complete || resetRequested || dialog >= 0 || attackCD > 0 ||
-        (!villageTest && quest == 0))
+        !CombatAvailable())
         return;
 
     facing = Aim();
@@ -543,7 +592,7 @@ void Tutorial::ResolveMeleeHit()
 
 void Tutorial::Spell()
 {
-    if (spellCD > 0 || (!villageTest && quest == 0))
+    if (spellCD > 0 || !CombatAvailable())
         return;
 
     facing = Aim();
@@ -682,7 +731,7 @@ void Tutorial::UpdateEnemy(Enemy& e, float dt)
             e.walkPhase += distance * .5f;
         }
     };
-    if (!villageTest && quest == 0)
+    if (!CombatAvailable())
         return;
 
     auto decay = [dt](float& value)
@@ -752,7 +801,7 @@ void Tutorial::UpdateEnemy(Enemy& e, float dt)
 
 void Tutorial::UpdateShot(Shot& shot, float dt)
 {
-    if (!villageTest && quest == 0)
+    if (!CombatAvailable())
         return;
 
     shot.life -= dt;
@@ -1362,7 +1411,9 @@ void Tutorial::Hud()
     r.Rect(0, 94, w, 2, Color(.61f, .48f, .26f, .7f));
     r.Text(22,
            9,
-           villageTest ? L"산그늘 · 솔내골 월드 테스트 (400×400)" : L"산그늘  ·  꺼진 장승의 봉인",
+           villageTest ? L"산그늘 · 솔내골 월드 테스트 (400×400)"
+           : mode == Mode::Story ? L"산그늘 · 솔내골"
+                                 : L"산그늘  ·  꺼진 장승의 봉인",
            Color(.93f, .8f, .52f),
            true);
     r.Rect(22, 44, 220, 12, Color(.19f, .15f, .15f));
@@ -1376,16 +1427,36 @@ void Tutorial::Hud()
                spellCD > 0 ? L"준비 중" : L"사용 가능",
                dashCD > 0 ? L"준비 중" : L"사용 가능");
     r.Text(330, 48, buffer, Color(.78f, .85f, .78f));
-    swprintf_s(buffer, 180, L"요괴 %d / 4  ·  %02d:%02d", Kills(), int(elapsed) / 60, int(elapsed) % 60);
-    r.Text(w - 205, 12, buffer);
-    const wchar_t* objective = villageTest && villageReported
+    if (mode != Mode::Story)
+    {
+        swprintf_s(buffer, 180, L"요괴 %d / 4  ·  %02d:%02d", Kills(), int(elapsed) / 60, int(elapsed) % 60);
+        r.Text(w - 205, 12, buffer);
+    }
+    const bool storyIntro = mode == Mode::Story && herbQuest == HerbQuest::Intro;
+    const wchar_t* objective = storyIntro ? L"[WASD] 이동 · 이장 만석에게 다가가 [E]로 대화"
+                               : villageTest && villageReported
                                    ? L"의뢰 완료 · 주민들의 일과와 외곽을 자유롭게 탐험하세요"
                                : quest == 0 ? L"01  이장 만석에게 말을 걸어 의뢰 받기 [E]"
                                : quest == 1 ? (Kills() < 4 ? L"02  숲길을 따라 요괴 네 마리 물리치기"
                                                            : L"03  장승 가까이에서 봉인 복구하기 [E]")
                                             : L"04  열린 지름길로 돌아가 이장에게 보고하기";
+    if (mode == Mode::Story && !storyIntro)
+    {
+        if (herbQuest == HerbQuest::Offered)
+            objective = L"이장 만석에게 약초 꾸러미 의뢰 받기 [E]";
+        else if (herbQuest == HerbQuest::Searching)
+            objective = L"숲 입구에서 약초 꾸러미 찾기 [E]";
+        else if (herbQuest == HerbQuest::ReadyToReport)
+            objective = L"마을로 돌아가 이장 만석에게 꾸러미 전하기 [E]";
+        else
+            objective = L"약초 꾸러미 의뢰 완료";
+    }
+
     r.Rect(18, 110, std::min(w - 230, 570.f), 60, Color(.025f, .045f, .05f, .9f));
-    r.Text(30, 116, L"주요 의뢰  ·  솔내골의 꺼진 장승", Color(.89f, .72f, .43f));
+    const wchar_t* heading = mode == Mode::Story
+                                 ? (storyIntro ? L"솔내골 도입부" : L"제1장 · 낯선 마을")
+                                 : L"주요 의뢰  ·  솔내골의 꺼진 장승";
+    r.Text(30, 116, heading, Color(.89f, .72f, .43f));
     r.Text(30, 143, objective);
     float mx = w - 184, my = 118;
     r.Rect(mx - 12, my - 12, 180, 190, Color(.025f, .045f, .05f, .93f));
@@ -1441,7 +1512,13 @@ void Tutorial::Hud()
                 r.Ellipse(p, 2.3f, 2.3f, Color(1, .88f, .28f));
             }
         }
-    if (!shrineActor->IsPendingDestroy())
+    if (herbQuest == HerbQuest::Searching)
+    {
+        const Point p = mini(herbBundleLocation);
+        r.Rect(p.x - 2, p.y - 5, 4, 10, Color(.54f, 1, .52f));
+        r.Rect(p.x - 5, p.y - 2, 10, 4, Color(.54f, 1, .52f));
+    }
+    if (mode != Mode::Story && !shrineActor->IsPendingDestroy())
     {
         const Point p = mini(ShrineLocation());
         r.Ellipse(p, 5, 5, Color(.02f, .03f, .03f));
@@ -1474,7 +1551,10 @@ void Tutorial::Hud()
 
     if (nearby >= 0)
         prompt = L"[E] " + residents[nearby].name + L" · 대화";
-    else if (!shrineActor->IsPendingDestroy() && Length(PlayerLocation() - ShrineLocation()) < 3.5f)
+    else if (herbQuest == HerbQuest::Searching && Length(PlayerLocation() - herbBundleLocation) < HerbPickupRange)
+        prompt = L"[E] 약초 꾸러미 줍기";
+    else if (mode != Mode::Story && !shrineActor->IsPendingDestroy() &&
+             Length(PlayerLocation() - ShrineLocation()) < 3.5f)
         prompt = quest >= 2 ? L"장승에 온기가 돌아왔습니다" : L"[E] 장승의 봉인 복구";
     else
         for (const auto& animal : animals)
@@ -1539,6 +1619,16 @@ void Tutorial::Hud()
                                  : L"마을 사람들의 이야기를 들으며 숲길을 탐험해 보세요.",
                    Color(.75f, .82f, .74f));
         }
+        else if (dialog == HerbOfferDialog)
+        {
+            r.Text(w * .5f - 350, h * .5f - 42, L"숲 입구에 약초 꾸러미를 두고 왔소.");
+            r.Text(w * .5f - 350, h * .5f - 10, L"큰길을 따라가서 찾아다 주시오. 요괴가 보이면 조심하고.");
+        }
+        else if (dialog == HerbReportDialog)
+        {
+            r.Text(w * .5f - 350, h * .5f - 42, L"그래, 이 꾸러미요. 덕분에 오늘 약을 지을 수 있겠소.");
+            r.Text(w * .5f - 350, h * .5f - 10, L"고맙소. 회복약 한 병 받아 두시오.");
+        }
         else if (dialog == 0)
         {
             r.Text(w * .5f - 350, h * .5f - 42, L"산길 장승의 부적이 뜯긴 뒤로 요괴가 내려오고 있소.");
@@ -1560,7 +1650,9 @@ void Tutorial::Hud()
 
         r.Text(w * .5f - 350,
                h * .5f + 60,
-               dialog == 2    ? L"[E] 의뢰 완료 · 영혼 재료 5개 획득"
+               dialog == HerbOfferDialog  ? L"[E] 의뢰 받기    [Esc] 닫기"
+               : dialog == HerbReportDialog ? L"[E] 꾸러미 전하기    [Esc] 닫기"
+               : dialog == 2                ? L"[E] 의뢰 완료 · 영혼 재료 5개 획득"
                : dialog >= 10 ? L"[E] 대화 마치기    [Esc] 닫기"
                               : L"[E] 계속    [Esc] 닫기",
                Color(.96f, .79f, .5f));
@@ -1767,6 +1859,26 @@ void Tutorial::ConfigureActors()
 
 void Tutorial::CreateRouteActors()
 {
+    if (mode == Mode::Story)
+    {
+        auto bundle = SpawnActor<Actor>(herbBundleLocation, "HerbBundle");
+        bundle->AttachTo(environmentRoot);
+        auto* actor = bundle.get();
+        bundle->SetDrawFunction(
+            [this, actor](Renderer&)
+            {
+                if (herbQuest != HerbQuest::Searching)
+                    return;
+
+                const Point p = Project(actor->GetActorLocation());
+                r.Ellipse(p, 15, 7, Color(.04f, .05f, .03f, .6f));
+                r.Ellipse(p + Point(0, -9), 12, 9, Color(.39f, .24f, .12f));
+                r.Line(p + Point(-5, -13), p + Point(4, -25), 3, Color(.54f, .83f, .31f));
+                r.Line(p + Point(1, -12), p + Point(-4, -23), 3, Color(.39f, .71f, .27f));
+                r.Rect(p.x - 8, p.y - 13, 16, 3, Color(.92f, .74f, .35f));
+            });
+    }
+
     for (size_t i = 1; i < road.size(); ++i)
     {
         Point delta = road[i] - road[i - 1];

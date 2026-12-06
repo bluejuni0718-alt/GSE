@@ -10,7 +10,14 @@
 class Tutorial : public Scene
 {
 public:
-    explicit Tutorial(Renderer& renderer, bool villageTest = false);
+    enum class Mode
+    {
+        Tutorial,
+        VillageTest,
+        Story
+    };
+
+    explicit Tutorial(Renderer& renderer, Mode mode = Mode::Tutorial);
 
     ~Tutorial() override
     {
@@ -149,7 +156,24 @@ private:
         bool walking = false;
     };
 
+    const Mode mode;
     bool villageTest = false;
+    enum class HerbQuest
+    {
+        Intro,
+        Offered,
+        Searching,
+        ReadyToReport,
+        Complete
+    };
+
+    static constexpr int HerbOfferDialog = 3;
+    static constexpr int HerbReportDialog = 4;
+    HerbQuest herbQuest = HerbQuest::Intro;
+    const Point herbBundleLocation{37, 25};
+    static constexpr float HerbPickupRange = 2.f;
+
+    bool CombatAvailable() const;
     int mapSize = 200;
     bool villageReported = false, resetRequested = false;
     std::vector<Point> villageCenters;
