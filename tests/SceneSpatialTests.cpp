@@ -177,6 +177,28 @@ int main()
         scene.ShutdownActors();
         Require(SceneSpatialTestAccess::Empty(scene), "Stale index after shutdown");
 
+        TestScene bounds;
+        auto tree = bounds.SpawnActor<Actor>(Point(15, 100));
+        auto player = bounds.SpawnActor<Actor>(Point(15, 12));
+        tree->SetCullMargin(0);
+        player->SetCullMargin(0);
+        bounds.BeginActors();
+        const auto identity = [](Point p) { return p; };
+        const auto visible = [&] { return SceneSpatialTestAccess::Select(bounds, 32, 32, identity, identity); };
+        const std::vector<std::uint64_t> playerOnly{player->GetActorId()};
+        Require(visible() == playerOnly, "Offscreen tree selected");
+
+        // The canopy overlaps the screen even though the trunk is several cells away.
+        tree->SetRenderBounds({-4, -90}, {4, 5});
+        Require(visible() == std::vector<std::uint64_t>{player->GetActorId(), tree->GetActorId()},
+                "Visible canopy dropped from the spatial index");
+        tree->SetRenderDepthOffset({0, -90});
+        Require(visible() == std::vector<std::uint64_t>{tree->GetActorId(), player->GetActorId()},
+                "Depth anchor did not change drawing order");
+        tree->SetRenderBounds({-4, -5}, {4, 90});
+        Require(visible() == playerOnly, "Bounds with the same margin kept stale visibility");
+        bounds.ShutdownActors();
+
         TestScene sparse;
         sparse.SpawnActor<Actor>(Point(0, 0));
         for (int i = 0; i < 2500; ++i)

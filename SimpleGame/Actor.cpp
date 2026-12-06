@@ -42,11 +42,32 @@ void Actor::SetCullMargin(float pixels)
     if (!std::isfinite(pixels))
         return;
     pixels = std::max(0.f, pixels);
-    if (cullMargin == pixels)
+    SetRenderBounds({-pixels, -pixels}, {pixels, pixels});
+}
+
+void Actor::SetRenderBounds(Point minOffset, Point maxOffset)
+{
+    if (!std::isfinite(minOffset.x) || !std::isfinite(minOffset.y) ||
+        !std::isfinite(maxOffset.x) || !std::isfinite(maxOffset.y) ||
+        minOffset.x > maxOffset.x || minOffset.y > maxOffset.y)
         return;
-    cullMargin = pixels;
-    if (scene)
-        scene->MarkRenderDirty(*this);
+
+    renderMinOffset = minOffset;
+    renderMaxOffset = maxOffset;
+    const float margin = std::max({std::abs(minOffset.x), std::abs(minOffset.y),
+                                   std::abs(maxOffset.x), std::abs(maxOffset.y)});
+    if (cullMargin != margin)
+    {
+        cullMargin = margin;
+        if (scene)
+            scene->MarkRenderDirty(*this);
+    }
+}
+
+void Actor::SetRenderDepthOffset(Point offset)
+{
+    if (std::isfinite(offset.x) && std::isfinite(offset.y))
+        renderDepthOffset = offset;
 }
 
 void Actor::SetAlwaysVisible(bool enabled)

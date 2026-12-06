@@ -1629,6 +1629,9 @@ void Tutorial::ConfigureActors()
         [this](Actor& house)
         {
             auto* actor = &house;
+            // Include both the model sprite and the fallback shadow and steps.
+            actor->SetRenderBounds({-112, -202}, {121, 46});
+            actor->SetRenderDepthOffset({.5f, .5f});
             actor->AttachTo(environmentRoot);
             actor->SetBlocksMovement(true);
             actor->SetDrawFunction(
@@ -1661,6 +1664,13 @@ void Tutorial::ConfigureActors()
         [this](Prop& prop)
         {
             auto* actor = &prop;
+            if (villageTest)
+                actor->SetRenderBounds(Point(-112, -202) * prop.size, Point(112, 23) * prop.size);
+            else if (prop.kind == 1)
+                actor->SetRenderBounds(Point(-25, -28) * prop.size, Point(25, 12) * prop.size);
+            else
+                actor->SetRenderBounds(Point(-45, -174) * prop.size, Point(45, 12) * prop.size);
+
             actor->AttachTo(environmentRoot);
             actor->SetDrawFunction(
                 [this, actor](Renderer&)

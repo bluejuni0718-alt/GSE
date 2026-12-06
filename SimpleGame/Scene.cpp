@@ -294,13 +294,16 @@ void Scene::CollectRenderEntries(int width,
             return;
         const auto& entry = spatialEntries.at(actor);
         const Point p = project(entry.world);
-        const float margin = actor->cullMargin;
-        if (entry.unbounded ||
-            (p.x > -margin && p.x < width + margin && p.y > -margin && p.y < height + margin))
+        const Point min = p + actor->renderMinOffset;
+        const Point max = p + actor->renderMaxOffset;
+        if (entry.unbounded || (max.x > 0 && min.x < width && max.y > 0 && min.y < height))
+        {
+            const Point depthAnchor = entry.world + actor->renderDepthOffset;
             renderEntries.push_back({const_cast<Actor*>(actor)->shared_from_this(),
                                      actor->layer,
-                                     entry.world.x + entry.world.y,
+                                     depthAnchor.x + depthAnchor.y,
                                      actor->renderOrder});
+        }
     };
     for (const auto* actor : unboundedActors)
         consider(actor);

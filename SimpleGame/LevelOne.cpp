@@ -1214,6 +1214,11 @@ void LevelOne::ConfigureActors()
         [this](Scenery& object)
         {
             auto* actor = &object;
+            if (object.kind != 10 && object.kind != 3)
+                actor->SetRenderBounds(Point(-112, -202) * object.scale, Point(112, 23) * object.scale);
+            if (object.kind == 2)
+                actor->SetRenderDepthOffset(Point(.5f, .5f) * object.scale);
+
             actor->AttachTo(environmentRoot);
             actor->SetDrawFunction(
                 [this, actor](Renderer&)
