@@ -113,7 +113,7 @@ void Tutorial::Reset()
     materials = 0;
     sealQuest = SealQuest::AwaitingRequest;
     herbQuest = HerbQuest::Intro;
-    chapterTwoStarted = false;
+    patrolQuest = PatrolQuest::NotStarted;
     noticeTime = 0;
     dialog = -1;
     paused = dead = moving = herbalGift = false;
@@ -402,6 +402,11 @@ int Tutorial::NearbyResident() const
     return result;
 }
 
+bool Tutorial::CanInspectPatrolTracks() const
+{
+    return patrolQuest == PatrolQuest::InspectTracks && Length(PlayerLocation() - forestTrailMarker) < 2.f;
+}
+
 void Tutorial::Interact()
 {
     if (speaker >= 0 && residents[speaker].IsPendingDestroy())
@@ -486,10 +491,12 @@ void Tutorial::Interact()
                     dialog = HerbReportDialog;
                 else if (herbQuest == HerbQuest::Searching)
                     Tell(L"숲 입구 큰길 오른쪽에서 약초 꾸러미를 찾아보시오.");
-                else if (!chapterTwoStarted)
+                else if (patrolQuest == PatrolQuest::NotStarted)
                     Tell(L"순찰대가 동쪽 숲길로 갔소. 열린 입구를 지나 흔적을 살펴보시오.");
-                else
+                else if (patrolQuest == PatrolQuest::InspectTracks)
                     Tell(L"순찰대가 지나간 흔적은 숲길을 따라가면 보일 것이오.");
+                else
+                    Tell(L"발자국이 향한 고갯길에서 순찰 장비를 찾아보시오.");
 
                 ClearInput();
                 return;
@@ -511,6 +518,11 @@ void Tutorial::Interact()
     {
         herbQuest = HerbQuest::ReadyToReport;
         Tell(L"약초 꾸러미를 찾았습니다. 이장 만석에게 돌아가세요.");
+    }
+    else if (CanInspectPatrolTracks())
+    {
+        patrolQuest = PatrolQuest::SearchEquipment;
+        Tell(L"순찰대의 발자국이 고갯길로 이어집니다. 버려진 장비를 찾아보세요.");
     }
     else if (mode != Mode::Story && !shrineActor->IsPendingDestroy() &&
              Length(PlayerLocation() - ShrineLocation()) < 3.5f)
@@ -675,9 +687,10 @@ void Tutorial::UpdatePlayer(float dt)
     }
 
     const Point current = PlayerLocation();
-    if (IsForestRoadOpen() && !chapterTwoStarted && previous.x <= ForestEntranceX && current.x > ForestEntranceX)
+    if (IsForestRoadOpen() && patrolQuest == PatrolQuest::NotStarted &&
+        previous.x <= ForestEntranceX && current.x > ForestEntranceX)
     {
-        chapterTwoStarted = true;
+        patrolQuest = PatrolQuest::InspectTracks;
         Tell(L"제2장 · 숲길의 흔적");
     }
 
@@ -1459,17 +1472,19 @@ void Tutorial::Hud()
             objective = L"숲 입구에서 약초 꾸러미 찾기 [E]";
         else if (herbQuest == HerbQuest::ReadyToReport)
             objective = L"마을로 돌아가 이장 만석에게 꾸러미 전하기 [E]";
-        else if (!chapterTwoStarted)
+        else if (patrolQuest == PatrolQuest::NotStarted)
             objective = L"동쪽 큰길을 따라 열린 숲 입구 지나기";
+        else if (patrolQuest == PatrolQuest::InspectTracks)
+            objective = L"숲길에서 순찰대의 발자국 조사하기 [E]";
         else
-            objective = L"숲길을 따라 순찰대의 흔적 찾기";
+            objective = L"고갯길에서 버려진 순찰 장비 찾기";
     }
 
     r.Rect(18, 110, std::min(w - 230, 570.f), 60, Color(.025f, .045f, .05f, .9f));
     const wchar_t* heading = mode == Mode::Story
                                  ? (storyIntro ? L"솔내골 도입부"
-                                    : chapterTwoStarted ? L"제2장 · 숲길의 흔적"
-                                                        : L"제1장 · 낯선 마을")
+                                    : patrolQuest != PatrolQuest::NotStarted ? L"제2장 · 숲길의 흔적"
+                                                                             : L"제1장 · 낯선 마을")
                                  : L"주요 의뢰  ·  솔내골의 꺼진 장승";
     r.Text(30, 116, heading, Color(.89f, .72f, .43f));
     r.Text(30, 143, objective);
@@ -1535,7 +1550,10 @@ void Tutorial::Hud()
     }
     if (IsForestRoadOpen())
     {
-        const Point p = mini(chapterTwoStarted ? forestTrailMarker : Point(ForestEntranceX, 24));
+        const Point destination = patrolQuest == PatrolQuest::NotStarted ? Point(ForestEntranceX, 24)
+                                  : patrolQuest == PatrolQuest::InspectTracks ? forestTrailMarker
+                                                                             : patrolEquipmentSearchLocation;
+        const Point p = mini(destination);
         r.Rect(p.x - 1.5f, p.y - 4, 3, 8, Color(1, .82f, .36f));
         r.Rect(p.x - 4, p.y - 1.5f, 8, 3, Color(1, .82f, .36f));
     }
@@ -1574,6 +1592,8 @@ void Tutorial::Hud()
         prompt = L"[E] " + residents[nearby].name + L" · 대화";
     else if (herbQuest == HerbQuest::Searching && Length(PlayerLocation() - herbBundleLocation) < HerbPickupRange)
         prompt = L"[E] 약초 꾸러미 줍기";
+    else if (CanInspectPatrolTracks())
+        prompt = L"[E] 순찰대의 발자국 조사";
     else if (mode != Mode::Story && !shrineActor->IsPendingDestroy() &&
              Length(PlayerLocation() - ShrineLocation()) < 3.5f)
         prompt = IsShortcutOpen() ? L"장승에 온기가 돌아왔습니다" : L"[E] 장승의 봉인 복구";
@@ -1954,7 +1974,7 @@ void Tutorial::CreateRouteActors()
         marker->SetGroundFunction(
             [this, markerActor](Renderer&)
             {
-                if (!chapterTwoStarted)
+                if (patrolQuest == PatrolQuest::NotStarted)
                     return;
 
                 const Point p = Project(markerActor->GetActorLocation());

@@ -174,7 +174,17 @@ private:
     static constexpr float HerbPickupRange = 2.f;
     static constexpr float ForestEntranceX = 38.f;
     const Point forestTrailMarker{54, 25};
-    bool chapterTwoStarted = false;
+    const Point patrolEquipmentSearchLocation{76, 32};
+
+    enum class PatrolQuest
+    {
+        NotStarted,
+        InspectTracks,
+        SearchEquipment
+    };
+
+    PatrolQuest patrolQuest = PatrolQuest::NotStarted;
+    bool CanInspectPatrolTracks() const;
 
     bool IsForestRoadOpen() const
     {
