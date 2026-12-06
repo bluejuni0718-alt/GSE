@@ -172,6 +172,14 @@ private:
     HerbQuest herbQuest = HerbQuest::Intro;
     const Point herbBundleLocation{37, 25};
     static constexpr float HerbPickupRange = 2.f;
+    static constexpr float ForestEntranceX = 38.f;
+    const Point forestTrailMarker{54, 25};
+    bool chapterTwoStarted = false;
+
+    bool IsForestRoadOpen() const
+    {
+        return mode == Mode::Story && herbQuest == HerbQuest::Complete;
+    }
 
     bool CombatAvailable() const;
     int mapSize = 200;

@@ -113,6 +113,7 @@ void Tutorial::Reset()
     materials = 0;
     sealQuest = SealQuest::AwaitingRequest;
     herbQuest = HerbQuest::Intro;
+    chapterTwoStarted = false;
     noticeTime = 0;
     dialog = -1;
     paused = dead = moving = herbalGift = false;
@@ -219,7 +220,9 @@ bool Tutorial::Walkable(Point p) const
     if (villageTest)
         return true;
 
-    if (sealQuest == SealQuest::AwaitingRequest && p.x > 38)
+    const bool forestRoadClosed = mode == Mode::Story ? !IsForestRoadOpen()
+                                                      : sealQuest == SealQuest::AwaitingRequest;
+    if (forestRoadClosed && p.x > ForestEntranceX)
         return false;
 
     return Path(p, IsShortcutOpen());
@@ -435,7 +438,7 @@ void Tutorial::Interact()
             herbQuest = HerbQuest::Complete;
             ++potions;
             dialog = speaker = -1;
-            Tell(L"약초 꾸러미를 돌려주고 회복약 한 개를 받았습니다.");
+            Tell(L"회복약 한 개를 받았습니다. 동쪽 큰길의 숲 입구가 열렸습니다.");
         }
         else if (dialog == 0)
             dialog = 1;
@@ -483,8 +486,10 @@ void Tutorial::Interact()
                     dialog = HerbReportDialog;
                 else if (herbQuest == HerbQuest::Searching)
                     Tell(L"숲 입구 큰길 오른쪽에서 약초 꾸러미를 찾아보시오.");
+                else if (!chapterTwoStarted)
+                    Tell(L"순찰대가 동쪽 숲길로 갔소. 열린 입구를 지나 흔적을 살펴보시오.");
                 else
-                    Tell(L"약초를 찾아줘서 고맙소.");
+                    Tell(L"순찰대가 지나간 흔적은 숲길을 따라가면 보일 것이오.");
 
                 ClearInput();
                 return;
@@ -669,10 +674,17 @@ void Tutorial::UpdatePlayer(float dt)
         Move(*playerActor, facing * (3.8f * dt));
     }
 
-    float traveled = Length(PlayerLocation() - previous);
+    const Point current = PlayerLocation();
+    if (IsForestRoadOpen() && !chapterTwoStarted && previous.x <= ForestEntranceX && current.x > ForestEntranceX)
+    {
+        chapterTwoStarted = true;
+        Tell(L"제2장 · 숲길의 흔적");
+    }
+
+    float traveled = Length(current - previous);
     moving = traveled > .0001f;
     walkPhase += traveled * 3;
-    camera = camera + (PlayerLocation() - camera) * (1 - std::exp(-9 * dt));
+    camera = camera + (current - camera) * (1 - std::exp(-9 * dt));
 }
 
 void Tutorial::UpdateAnimal(Animal& animal, float dt)
@@ -1447,13 +1459,17 @@ void Tutorial::Hud()
             objective = L"숲 입구에서 약초 꾸러미 찾기 [E]";
         else if (herbQuest == HerbQuest::ReadyToReport)
             objective = L"마을로 돌아가 이장 만석에게 꾸러미 전하기 [E]";
+        else if (!chapterTwoStarted)
+            objective = L"동쪽 큰길을 따라 열린 숲 입구 지나기";
         else
-            objective = L"약초 꾸러미 의뢰 완료";
+            objective = L"숲길을 따라 순찰대의 흔적 찾기";
     }
 
     r.Rect(18, 110, std::min(w - 230, 570.f), 60, Color(.025f, .045f, .05f, .9f));
     const wchar_t* heading = mode == Mode::Story
-                                 ? (storyIntro ? L"솔내골 도입부" : L"제1장 · 낯선 마을")
+                                 ? (storyIntro ? L"솔내골 도입부"
+                                    : chapterTwoStarted ? L"제2장 · 숲길의 흔적"
+                                                        : L"제1장 · 낯선 마을")
                                  : L"주요 의뢰  ·  솔내골의 꺼진 장승";
     r.Text(30, 116, heading, Color(.89f, .72f, .43f));
     r.Text(30, 143, objective);
@@ -1516,6 +1532,12 @@ void Tutorial::Hud()
         const Point p = mini(herbBundleLocation);
         r.Rect(p.x - 2, p.y - 5, 4, 10, Color(.54f, 1, .52f));
         r.Rect(p.x - 5, p.y - 2, 10, 4, Color(.54f, 1, .52f));
+    }
+    if (IsForestRoadOpen())
+    {
+        const Point p = mini(chapterTwoStarted ? forestTrailMarker : Point(ForestEntranceX, 24));
+        r.Rect(p.x - 1.5f, p.y - 4, 3, 8, Color(1, .82f, .36f));
+        r.Rect(p.x - 4, p.y - 1.5f, 8, 3, Color(1, .82f, .36f));
     }
     if (mode != Mode::Story && !shrineActor->IsPendingDestroy())
     {
@@ -1626,7 +1648,7 @@ void Tutorial::Hud()
         else if (dialog == HerbReportDialog)
         {
             r.Text(w * .5f - 350, h * .5f - 42, L"그래, 이 꾸러미요. 덕분에 오늘 약을 지을 수 있겠소.");
-            r.Text(w * .5f - 350, h * .5f - 10, L"고맙소. 회복약 한 병 받아 두시오.");
+            r.Text(w * .5f - 350, h * .5f - 10, L"회복약을 받으시오. 순찰대는 동쪽 숲길로 갔소. 입구를 열어 두겠소.");
         }
         else if (dialog == 0)
         {
@@ -1903,6 +1925,46 @@ void Tutorial::CreateRouteActors()
                     r.Rect(p.x - 4, p.y - 20, 8, 7, Color(.92f, .67f, .31f));
                 });
         }
+    }
+
+    if (mode == Mode::Story)
+    {
+        auto entrance = SpawnActor<Actor>(Point(ForestEntranceX, 24), "ForestEntrance");
+        entrance->AttachTo(environmentRoot);
+        auto* entranceActor = entrance.get();
+        entrance->SetDrawFunction(
+            [this, entranceActor](Renderer&)
+            {
+                const Point center = entranceActor->GetActorLocation();
+                const Point nearPost = Project(center + Point(0, -5.2f));
+                const Point farPost = Project(center + Point(0, 5.2f));
+                const Color wood(.48f, .3f, .22f);
+                r.Line(nearPost, nearPost + Point(0, -46), 8, wood);
+                r.Line(farPost, farPost + Point(0, -46), 8, wood);
+                if (!IsForestRoadOpen())
+                {
+                    r.Line(nearPost + Point(0, -18), farPost + Point(0, -18), 6, wood);
+                    r.Line(nearPost + Point(0, -35), farPost + Point(0, -35), 6, wood);
+                }
+            });
+
+        auto marker = SpawnActor<Actor>(forestTrailMarker, "PatrolTracks");
+        marker->AttachTo(environmentRoot);
+        auto* markerActor = marker.get();
+        marker->SetGroundFunction(
+            [this, markerActor](Renderer&)
+            {
+                if (!chapterTwoStarted)
+                    return;
+
+                const Point p = Project(markerActor->GetActorLocation());
+                const Color tracks(.78f, .61f, .35f);
+                r.Ellipse(p + Point(-18, -6), 5, 3, tracks);
+                r.Ellipse(p + Point(-5, 4), 5, 3, tracks);
+                r.Ellipse(p + Point(8, 6), 5, 3, tracks);
+                r.Ellipse(p + Point(21, 16), 5, 3, tracks);
+            });
+        return;
     }
 
     auto gate = SpawnActor<Actor>(Point(23, 31), "Gate");
