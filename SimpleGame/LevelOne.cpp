@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "LevelOne.h"
+#include "IsoProjection.h"
 #include "Profiler.h"
 
 #include <algorithm>
@@ -269,8 +270,7 @@ void LevelOne::Move(Point& position, Point delta)
 
 Point LevelOne::Project(Point p, float height) const
 {
-    p = p - camera;
-    return {renderer.Width() * .5f + (p.x - p.y) * 36, renderer.Height() * .53f + (p.x + p.y) * 18 - height};
+    return IsoProjection::Project(p, camera, {renderer.Width() * .5f, renderer.Height() * .53f}, height);
 }
 
 bool LevelOne::Visible(Point p, float margin) const
@@ -287,7 +287,7 @@ Point LevelOne::Aim() const
     if (Distance(delta) < 4)
         return facing;
 
-    return Normalize({delta.x / 72 + delta.y / 36, delta.y / 36 - delta.x / 72});
+    return Normalize(IsoProjection::UnprojectGround(delta));
 }
 
 Point LevelOne::Pursuit(Point p) const
@@ -782,10 +782,6 @@ void LevelOne::DrawWorld()
     constexpr int chunkSize = 32;
     constexpr int chunkColumns = (MapSize + chunkSize - 1) / chunkSize;
     const Point offset = Project(Point());
-    const auto projectFixed = [](Point p)
-    {
-        return Point((p.x - p.y) * 36, (p.x + p.y) * 18);
-    };
 
     for (int cy = 0; cy < chunkColumns; ++cy)
         for (int cx = 0; cx < chunkColumns; ++cx)
@@ -793,11 +789,7 @@ void LevelOne::DrawWorld()
             const int x0 = cx * chunkSize, y0 = cy * chunkSize;
             const int x1 = std::min(MapSize, x0 + chunkSize);
             const int y1 = std::min(MapSize, y0 + chunkSize);
-            const Point center = Project(Point((x0 + x1 - 1) * .5f, (y0 + y1 - 1) * .5f));
-            const float radiusX = (x1 - x0 + y1 - y0) * 18.f;
-            const float radiusY = radiusX * .5f;
-            if (center.x + radiusX < 0 || center.x - radiusX > renderer.Width() || center.y + radiusY < 0 ||
-                center.y - radiusY > renderer.Height())
+            if (!IsoProjection::IsChunkVisible(x0, y0, x1, y1, offset, renderer.Width(), renderer.Height()))
                 continue;
 
             renderer.DrawCachedGeometry(this, cx, cy,
@@ -813,10 +805,10 @@ void LevelOne::DrawWorld()
                                                         tile.material == 1 ? Renderer::Dirt : Renderer::Grass;
                                                     if (Distance(p - camp) < 5)
                                                         material = Renderer::Stone;
-                                                    renderer.MaterialQuad(projectFixed(p + Point(-.5f, -.5f)),
-                                                                          projectFixed(p + Point(.5f, -.5f)),
-                                                                          projectFixed(p + Point(.5f, .5f)),
-                                                                          projectFixed(p + Point(-.5f, .5f)),
+                                                    renderer.MaterialQuad(IsoProjection::ProjectGround(p + Point(-.5f, -.5f)),
+                                                                          IsoProjection::ProjectGround(p + Point(.5f, -.5f)),
+                                                                          IsoProjection::ProjectGround(p + Point(.5f, .5f)),
+                                                                          IsoProjection::ProjectGround(p + Point(-.5f, .5f)),
                                                                           material);
                                                 }
                                             // Terrain tiles do not overlap; water follows its base tile in
@@ -828,10 +820,10 @@ void LevelOne::DrawWorld()
                                                     const Tile& tile = tiles[y * MapSize + x];
                                                     if (tile.material != 2 || tile.blocked)
                                                         continue;
-                                                    renderer.EffectQuad(projectFixed(p + Point(-.5f, -.5f)),
-                                                                        projectFixed(p + Point(.5f, -.5f)),
-                                                                        projectFixed(p + Point(.5f, .5f)),
-                                                                        projectFixed(p + Point(-.5f, .5f)),
+                                                    renderer.EffectQuad(IsoProjection::ProjectGround(p + Point(-.5f, -.5f)),
+                                                                        IsoProjection::ProjectGround(p + Point(.5f, -.5f)),
+                                                                        IsoProjection::ProjectGround(p + Point(.5f, .5f)),
+                                                                        IsoProjection::ProjectGround(p + Point(-.5f, .5f)),
                                                                         Renderer::Effect::Water,
                                                                         Color(1, 1, 1),
                                                                         (p + Point(-.5f, -.5f)) * .25f,
@@ -1123,8 +1115,7 @@ void LevelOne::Draw()
                },
                [this](Point screen)
                {
-                   const Point delta = screen - Project(Point());
-                   return Point(delta.x / 72 + delta.y / 36, delta.y / 36 - delta.x / 72);
+                   return IsoProjection::UnprojectGround(screen - Project(Point()));
                });
     renderer.Flush();
 }

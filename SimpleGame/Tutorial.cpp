@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Tutorial.h"
+#include "IsoProjection.h"
 #include "Profiler.h"
 
 #include <algorithm>
@@ -240,8 +241,7 @@ void Tutorial::Move(Point& p, Point delta)
 
 Point Tutorial::Project(Point p, float z) const
 {
-    p = p - camera;
-    return {r.Width() * .5f + (p.x - p.y) * 36, r.Height() * .55f + (p.x + p.y) * 18 - z};
+    return IsoProjection::Project(p, camera, {r.Width() * .5f, r.Height() * .55f}, z);
 }
 
 Point Tutorial::Aim() const
@@ -251,7 +251,7 @@ Point Tutorial::Aim() const
     if (Length(d) < 4)
         return facing;
 
-    return Unit(Point(d.x / 72 + d.y / 36, d.y / 36 - d.x / 72));
+    return Unit(IsoProjection::UnprojectGround(d));
 }
 
 void Tutorial::Mouse(int x, int y, bool attack)
@@ -1161,8 +1161,7 @@ void Tutorial::Draw()
                },
                [this](Point screen)
                {
-                   const Point delta = screen - Project(Point());
-                   return Point(delta.x / 72 + delta.y / 36, delta.y / 36 - delta.x / 72);
+                   return IsoProjection::UnprojectGround(screen - Project(Point()));
                });
     r.Flush();
 }
@@ -1181,10 +1180,6 @@ void Tutorial::DrawTerrain()
     };
 
     const Point offset = Project(Point());
-    const auto projectFixed = [](Point p)
-    {
-        return Point((p.x - p.y) * 36, (p.x + p.y) * 18);
-    };
     const int chunks = (mapSize + 31) / 32;
     for (int cy = 0; cy < chunks; ++cy)
         for (int cx = 0; cx < chunks; ++cx)
@@ -1209,10 +1204,7 @@ void Tutorial::DrawTerrain()
                     r.InvalidateCachedGeometry(this, cx, cy);
             }
 
-            const Point center = Project(Point((x0 + x1 - 1) * .5f, (y0 + y1 - 1) * .5f));
-            const float radiusX = (x1 - x0 + y1 - y0) * 18.f, radiusY = radiusX * .5f;
-            if (center.x + radiusX < 0 || center.x - radiusX > r.Width() || center.y + radiusY < 0 ||
-                center.y - radiusY > r.Height())
+            if (!IsoProjection::IsChunkVisible(x0, y0, x1, y1, offset, r.Width(), r.Height()))
                 continue;
 
             r.DrawCachedGeometry(this, cx, cy,
@@ -1225,10 +1217,10 @@ void Tutorial::DrawTerrain()
                                              const Point world{float(x), float(y)};
                                              const auto material = materialAt(world, pathState != 0);
                                              const float shade = .84f + ((x * 17 + y * 31) % 13) * .009f;
-                                             r.MaterialQuad(projectFixed(world + Point(-.5f, -.5f)),
-                                                            projectFixed(world + Point(.5f, -.5f)),
-                                                            projectFixed(world + Point(.5f, .5f)),
-                                                            projectFixed(world + Point(-.5f, .5f)),
+                                             r.MaterialQuad(IsoProjection::ProjectGround(world + Point(-.5f, -.5f)),
+                                                            IsoProjection::ProjectGround(world + Point(.5f, -.5f)),
+                                                            IsoProjection::ProjectGround(world + Point(.5f, .5f)),
+                                                            IsoProjection::ProjectGround(world + Point(-.5f, .5f)),
                                                             material,
                                                             1,
                                                             1,
