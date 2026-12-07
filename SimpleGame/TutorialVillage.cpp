@@ -1047,10 +1047,8 @@ void Tutorial::DrawVillageResident(const Resident& resident)
     const auto motion = attacking          ? Renderer::Motion::Attack
                         : resident.walking ? Renderer::Motion::Walk
                                            : Renderer::Motion::Idle;
-    if (!r.AnimatedModel(
-            p, resident.contentId, Facing(attacking ? resident.aim : direction), motion, phase, 128, tint) &&
-        !r.ModelSprite(p, resident.contentId, Facing(direction), 96, tint))
-        r.Person(p, resident.style, Facing(direction), frame, tint);
+    r.PersonModel(p, resident.contentId, motion, phase, Facing(attacking ? resident.aim : direction),
+                  Facing(direction), resident.style, frame, tint);
     if (state == ResidentState::Work)
     {
         const float motion = std::sin(clock * 5) * 5;

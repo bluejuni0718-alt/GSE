@@ -107,15 +107,19 @@ Tutorial::Tutorial(Renderer& renderer, Mode mode)
             });
     }
     residents.emplace_back(
-        Point(26, 42), 1, L"농부 · 돌쇠", L"노루와 산토끼는 먼저 덤비지 않아요. 놀라지 않게 지나가세요.");
+        Point(26, 42), 1, L"농부 · 돌쇠", L"노루와 산토끼는 먼저 덤비지 않아요. 놀라지 않게 지나가세요.")
+        .contentId = "NPC_FARMER";
     residents.emplace_back(
-        Point(130, 24), 4, L"보부상 · 덕수", L"동쪽 샛길에도 마을이 있소. 푸른 불을 따라가지는 마시오.");
+        Point(130, 24), 4, L"보부상 · 덕수", L"동쪽 샛길에도 마을이 있소. 푸른 불을 따라가지는 마시오.")
+        .contentId = "NPC_PEDDLER";
     residents.emplace_back(
-        Point(76, 80), 3, L"나무꾼 · 길상", L"숲의 허깨비는 붉은 기운이 모인 뒤 공격하오. 옆으로 피하시오.");
+        Point(76, 80), 3, L"나무꾼 · 길상", L"숲의 허깨비는 붉은 기운이 모인 뒤 공격하오. 옆으로 피하시오.")
+        .contentId = "NPC_WOODCUTTER";
     residents.emplace_back(Point(165, 120),
                            2,
                            L"행각승 · 혜담",
-                           L"요괴 넷을 물리치고 장승에 부적을 붙이시오. 산길이 다시 열릴 것이오.");
+                           L"요괴 넷을 물리치고 장승에 부적을 붙이시오. 산길이 다시 열릴 것이오.")
+        .contentId = "NPC_MONK";
     if (villageTest)
         CreateVillage();
     unsigned seed = 1729;
@@ -1418,7 +1422,9 @@ void Tutorial::DrawResident(const Resident& resident)
     r.Ellipse(p, 17, 7, Color(.01f, .02f, .025f, .5f));
     const int frame = resident.walking ? 1 + int(resident.phase) % 6 : 0;
     const int direction = resident.walking ? SpriteDirection(resident.direction) : 0;
-    r.Person(p, resident.style, direction, frame);
+    const auto motion = resident.walking ? Renderer::Motion::Walk : Renderer::Motion::Idle;
+    r.PersonModel(p, resident.contentId, motion, resident.phase / 6.f,
+                  direction, direction, resident.style, frame);
 }
 
 void Tutorial::DrawEnemy(const Enemy& e)

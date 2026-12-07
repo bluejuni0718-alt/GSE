@@ -704,6 +704,17 @@ bool Renderer::ModelSprite(Point foot, const std::string& id, int direction, flo
     return true;
 }
 
+void Renderer::PersonModel(Point foot, const std::string& id, Motion motion, float phase,
+                           int animatedDirection, int fallbackDirection, int style, int frame, Color tint)
+{
+    if (!id.empty() &&
+        (AnimatedModel(foot, id, animatedDirection, motion, phase, 128, tint) ||
+         ModelSprite(foot, id, fallbackDirection, 96, tint)))
+        return;
+
+    DrawBasicPerson(foot, style, fallbackDirection, frame, tint);
+}
+
 void Renderer::Person(Point p, int style, int direction, int frame, Color tint)
 {
     const char* modelIds[] = {
@@ -711,12 +722,15 @@ void Renderer::Person(Point p, int style, int direction, int frame, Color tint)
     if (style >= 0 && style < 5)
     {
         const Motion motion = frame == 0 ? Motion::Idle : frame == 7 ? Motion::Attack : Motion::Walk;
-        if (AnimatedModel(
-                p, modelIds[style], direction, motion, frame == 7 ? .5f : (frame - 1) / 6.f, 128, tint) ||
-            ModelSprite(p, modelIds[style], direction, 96, tint))
-            return;
+        PersonModel(p, modelIds[style], motion, frame == 7 ? .5f : (frame - 1) / 6.f,
+                    direction, direction, style, frame, tint);
+        return;
     }
+    DrawBasicPerson(p, style, direction, frame, tint);
+}
 
+void Renderer::DrawBasicPerson(Point p, int style, int direction, int frame, Color tint)
+{
     style = std::max(0, std::min(6, style));
     direction = std::max(0, std::min(3, direction));
     frame = std::max(0, std::min(7, frame));

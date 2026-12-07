@@ -135,6 +135,9 @@ public:
     bool ModelSprite(
         Point foot, const std::string& id, int direction, float size, Color tint = Color(1, 1, 1));
 
+    void PersonModel(Point foot, const std::string& id, Motion motion, float phase,
+                     int animatedDirection, int fallbackDirection, int style, int frame,
+                     Color tint = Color(1, 1, 1));
     void Person(Point foot, int style, int direction, int frame, Color tint = Color(1, 1, 1));
     void Text(
         float x, float y, const std::wstring& text, Color color = Color(.9f, .91f, .85f), bool large = false);
@@ -151,6 +154,8 @@ public:
     }
 
 private:
+    void DrawBasicPerson(Point foot, int style, int direction, int frame, Color tint);
+
     struct Vertex
     {
         float x, y, r, g, b, a, u, v, material, textureSlot;
