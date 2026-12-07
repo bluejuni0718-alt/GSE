@@ -11,6 +11,8 @@
 
 namespace
 {
+    constexpr char ElderId[] = "NPC_ELDER";
+    constexpr char HerbalistId[] = "NPC_HERBALIST";
     constexpr float HouseCollisionRadius = 2.3f;
 
     float Length(Point p)
@@ -70,9 +72,11 @@ Tutorial::Tutorial(Renderer& renderer, Mode mode)
                            Point(139, 28),
                            Point(68, 76)})
         houses.emplace_back(location, "House");
-    residents.emplace_back(npc, 1, L"이장 · 만석", L"장승의 봉인이 훼손된 뒤로 숲에서 요괴가 내려오고 있소.");
+    residents.emplace_back(npc, 1, L"이장 · 만석", L"장승의 봉인이 훼손된 뒤로 숲에서 요괴가 내려오고 있소.")
+        .contentId = ElderId;
     auto& herbalist = residents.emplace_back(
         Point(22, 28), 2, L"약초꾼 · 연화", L"산길에 들기 전 약을 챙기세요. 회복약 두 개를 드릴게요.");
+    herbalist.contentId = HerbalistId;
     if (mode == Mode::Story)
     {
         herbalist.home = herbalist.GetActorLocation();
@@ -151,9 +155,10 @@ void Tutorial::Reset()
     herbQuest = HerbQuest::Intro;
     patrolQuest = PatrolQuest::NotStarted;
     chapterThreeStarted = false;
-    if (mode == Mode::Story)
+    const int herbalistIndex = mode == Mode::Story ? FindResident(HerbalistId) : -1;
+    if (herbalistIndex >= 0)
     {
-        auto& herbalist = residents[1];
+        auto& herbalist = residents[herbalistIndex];
         herbalist.SetActorLocation(herbalist.home);
         herbalist.direction = Point(1, 0);
         herbalist.routeIndex = 0;
@@ -451,15 +456,34 @@ int Tutorial::NearbyResident() const
     return result;
 }
 
-bool Tutorial::CanInspectPatrolTracks() const
+int Tutorial::FindResident(const char* contentId) const
 {
-    return patrolQuest == PatrolQuest::InspectTracks && Length(PlayerLocation() - forestTrailMarker) < 2.f;
+    for (size_t i = 0; i < residents.size(); ++i)
+        if (!residents[i].IsPendingDestroy() && residents[i].contentId == contentId)
+            return int(i);
+    return -1;
 }
 
-bool Tutorial::CanInspectPatrolEquipment() const
+Tutorial::Interaction Tutorial::ResolveInteraction() const
 {
-    return patrolQuest == PatrolQuest::SearchEquipment &&
-           Length(PlayerLocation() - patrolEquipmentLocation) < 2.f;
+    if (dialog >= 0 || paused || dead || resetRequested || IsTutorialComplete())
+        return {};
+
+    const int nearby = NearbyResident();
+    if (nearby >= 0)
+        return {InteractionKind::Talk, nearby};
+
+    const Point player = PlayerLocation();
+    if (herbQuest == HerbQuest::Searching && Length(player - herbBundleLocation) < HerbPickupRange)
+        return {InteractionKind::PickHerbs};
+    if (patrolQuest == PatrolQuest::InspectTracks && Length(player - forestTrailMarker) < 2.f)
+        return {InteractionKind::InspectTracks};
+    if (patrolQuest == PatrolQuest::SearchEquipment && Length(player - patrolEquipmentLocation) < 2.f)
+        return {InteractionKind::InspectEquipment};
+    if (mode != Mode::Story && sealQuest != SealQuest::AwaitingRequest &&
+        !shrineActor->IsPendingDestroy() && Length(player - ShrineLocation()) < 3.5f)
+        return {InteractionKind::Shrine};
+    return {};
 }
 
 void Tutorial::Interact()
@@ -471,7 +495,7 @@ void Tutorial::Interact()
     }
     if (dialog >= 10)
     {
-        if (speaker == 1 && !herbalGift)
+        if (speaker >= 0 && residents[speaker].contentId == HerbalistId && !herbalGift)
         {
             potions += 2;
             hp = 100;
@@ -493,7 +517,7 @@ void Tutorial::Interact()
             dialog = speaker = -1;
             Tell(L"의뢰 수락: 숲 입구의 약초 꾸러미를 찾아오세요.");
         }
-        else if (dialog == HerbReportDialog)
+        else if (dialog == HerbReportDialog && herbQuest == HerbQuest::ReadyToReport)
         {
             herbQuest = HerbQuest::Complete;
             ++potions;
@@ -527,14 +551,15 @@ void Tutorial::Interact()
         return;
     }
 
-    speaker = NearbyResident();
+    const Interaction interaction = ResolveInteraction();
+    speaker = interaction.resident;
 
     if (villageTest && speaker >= 0 && !residents[speaker].interactionLabel.empty())
         EndResidentInteraction(residents[speaker], false);
 
     if (speaker >= 0)
     {
-        if (speaker == 0)
+        if (residents[speaker].contentId == ElderId)
         {
             if (villageTest && sealQuest == SealQuest::Reported)
             {
@@ -580,25 +605,24 @@ void Tutorial::Interact()
             dialog = 10;
         ClearInput();
     }
-    else if (herbQuest == HerbQuest::Searching && Length(PlayerLocation() - herbBundleLocation) < HerbPickupRange)
+    else if (interaction.kind == InteractionKind::PickHerbs)
     {
         herbQuest = HerbQuest::ReadyToReport;
         Tell(L"약초 꾸러미를 찾았습니다. 이장 만석에게 돌아가세요.");
     }
-    else if (CanInspectPatrolTracks())
+    else if (interaction.kind == InteractionKind::InspectTracks)
     {
         patrolQuest = PatrolQuest::SearchEquipment;
         enemies.emplace_back(Point(65, 24), 0, 75.f).questTarget = false;
         enemies.emplace_back(Point(75, 24), 0, 75.f).questTarget = false;
         Tell(L"고갯길로 간 발자국이다. 요괴가 있는 큰길이나 옆 샛길로 갈 수 있다.");
     }
-    else if (CanInspectPatrolEquipment())
+    else if (interaction.kind == InteractionKind::InspectEquipment)
     {
         patrolQuest = PatrolQuest::ReadyToReport;
         Tell(L"장비에 오래된 제단을 가리키는 표식이 있습니다. 만석에게 보고하세요.");
     }
-    else if (mode != Mode::Story && !shrineActor->IsPendingDestroy() &&
-             Length(PlayerLocation() - ShrineLocation()) < 3.5f)
+    else if (interaction.kind == InteractionKind::Shrine)
     {
         if (sealQuest == SealQuest::Hunting && Kills() == 4)
         {
@@ -1639,10 +1663,12 @@ void Tutorial::Hud()
     }
     if (IsForestRoadOpen() && !chapterThreeStarted)
     {
+        const int elder = patrolQuest == PatrolQuest::ReadyToReport ? FindResident(ElderId) : -1;
+        const Point elderLocation = elder >= 0 ? residents[elder].GetActorLocation() : npc;
         const Point destination = patrolQuest == PatrolQuest::NotStarted ? Point(ForestEntranceX, 24)
                                   : patrolQuest == PatrolQuest::InspectTracks ? forestTrailMarker
                                   : patrolQuest == PatrolQuest::SearchEquipment ? patrolEquipmentLocation
-                                  : patrolQuest == PatrolQuest::ReadyToReport ? residents[0].GetActorLocation()
+                                  : patrolQuest == PatrolQuest::ReadyToReport ? elderLocation
                                                                               : shrineEntrance;
         const Point p = mini(destination);
         r.Rect(p.x - 1.5f, p.y - 4, 3, 8, Color(1, .82f, .36f));
@@ -1676,21 +1702,21 @@ void Tutorial::Hud()
                Color(1, 1, 1));
     r.Text(mx, my + 149, L"● 주민  ◆ 적대", Color(1, .82f, .36f));
     r.Text(mx, my + 167, L"▲ 몹    + 의뢰", Color(.88f, .91f, .87f));
-    int nearby = NearbyResident();
+    const Interaction interaction = ResolveInteraction();
+    const int nearby = interaction.resident;
     std::wstring prompt;
 
-    if (nearby == 0 && patrolQuest == PatrolQuest::ReadyToReport)
+    if (nearby >= 0 && residents[nearby].contentId == ElderId && patrolQuest == PatrolQuest::ReadyToReport)
         prompt = L"[E] 이장 만석에게 제단 단서 보고";
     else if (nearby >= 0)
         prompt = L"[E] " + residents[nearby].name + L" · 대화";
-    else if (herbQuest == HerbQuest::Searching && Length(PlayerLocation() - herbBundleLocation) < HerbPickupRange)
+    else if (interaction.kind == InteractionKind::PickHerbs)
         prompt = L"[E] 약초 꾸러미 줍기";
-    else if (CanInspectPatrolTracks())
+    else if (interaction.kind == InteractionKind::InspectTracks)
         prompt = L"[E] 순찰대의 발자국 조사";
-    else if (CanInspectPatrolEquipment())
+    else if (interaction.kind == InteractionKind::InspectEquipment)
         prompt = L"[E] 버려진 순찰 장비 조사";
-    else if (mode != Mode::Story && !shrineActor->IsPendingDestroy() &&
-             Length(PlayerLocation() - ShrineLocation()) < 3.5f)
+    else if (interaction.kind == InteractionKind::Shrine)
         prompt = IsShortcutOpen() ? L"장승에 온기가 돌아왔습니다" : L"[E] 장승의 봉인 복구";
     else
         for (const auto& animal : animals)
@@ -1743,14 +1769,15 @@ void Tutorial::Hud()
 
         if (dialog >= 10)
         {
+            const bool talkingToHerbalist = residents[speaker].contentId == HerbalistId;
             r.Text(w * .5f - 350,
                    h * .5f - 42,
-                   speaker == 1 && herbalGift
+                   talkingToHerbalist && herbalGift
                        ? L"약은 잘 챙기셨나요? 다치면 회복약 [R]을 사용하세요."
                        : (villageTest ? ResidentSpeech(residents[speaker]) : residents[speaker].line));
             r.Text(w * .5f - 350,
                    h * .5f - 10,
-                   speaker == 1 && !herbalGift ? L"대화를 마치면 회복약 두 개를 받고 체력을 회복합니다."
+                   talkingToHerbalist && !herbalGift ? L"대화를 마치면 회복약 두 개를 받고 체력을 회복합니다."
                    : villageTest ? residents[speaker].personality + L" · " + residents[speaker].workLabel
                                  : L"마을 사람들의 이야기를 들으며 숲길을 탐험해 보세요.",
                    Color(.75f, .82f, .74f));

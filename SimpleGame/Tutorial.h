@@ -187,8 +187,25 @@ private:
 
     static constexpr int PatrolReportDialog = 5;
     PatrolQuest patrolQuest = PatrolQuest::NotStarted;
-    bool CanInspectPatrolTracks() const;
-    bool CanInspectPatrolEquipment() const;
+    enum class InteractionKind
+    {
+        None,
+        Talk,
+        PickHerbs,
+        InspectTracks,
+        InspectEquipment,
+        Shrine
+    };
+
+
+    struct Interaction
+    {
+        InteractionKind kind = InteractionKind::None;
+        int resident = -1;
+    };
+
+    Interaction ResolveInteraction() const;
+    int FindResident(const char* contentId) const;
 
     const Point shrineEntrance{176, 152};
     bool chapterThreeStarted = false;
