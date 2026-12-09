@@ -1362,53 +1362,64 @@ void Tutorial::DrawTerrain()
 
     const Point offset = Project(Point());
     const int chunks = (mapSize + 31) / 32;
-    for (int cy = 0; cy < chunks; ++cy)
-        for (int cx = 0; cx < chunks; ++cx)
-        {
-            const int x0 = cx * 32, y0 = cy * 32;
-            const int x1 = std::min(mapSize, x0 + 32), y1 = std::min(mapSize, y0 + 32);
-            if (shortcutChanged)
+    for (bool visiblePass : {true, false})
+    {
+        if (!visiblePass && !r.CanPrepareCachedGeometry())
+            break;
+
+        for (int cy = 0; cy < chunks; ++cy)
+            for (int cx = 0; cx < chunks; ++cx)
             {
-                bool changed = false;
-                for (int y = y0; y < y1 && !changed; ++y)
-                    for (int x = x0; x < x1; ++x)
-                    {
-                        const Point tile{float(x), float(y)};
-                        if (SegmentDistance(tile, ShortcutStart, ShrineLocation()) < ShortcutRadius &&
-                            materialAt(tile, false) != materialAt(tile, true))
+                const int x0 = cx * 32, y0 = cy * 32;
+                const int x1 = std::min(mapSize, x0 + 32), y1 = std::min(mapSize, y0 + 32);
+                if (shortcutChanged && visiblePass)
+                {
+                    bool changed = false;
+                    for (int y = y0; y < y1 && !changed; ++y)
+                        for (int x = x0; x < x1; ++x)
                         {
-                            changed = true;
-                            break;
+                            const Point tile{float(x), float(y)};
+                            if (SegmentDistance(tile, ShortcutStart, ShrineLocation()) < ShortcutRadius &&
+                                materialAt(tile, false) != materialAt(tile, true))
+                            {
+                                changed = true;
+                                break;
+                            }
                         }
-                    }
-                if (changed)
-                    r.InvalidateCachedGeometry(this, cx, cy);
+                    if (changed)
+                        r.InvalidateCachedGeometry(this, cx, cy);
+                }
+
+                const bool visible = IsoProjection::IsChunkVisible(x0, y0, x1, y1, offset, r.Width(), r.Height());
+                if (visible != visiblePass)
+                    continue;
+
+                if (!visible && (!r.CanPrepareCachedGeometry() ||
+                    !IsoProjection::IsChunkVisible(x0, y0, x1, y1, offset, r.Width(), r.Height(), 192.f)))
+                    continue;
+
+                r.DrawCachedGeometry(this, cx, cy, offset,
+                                     visible,
+                                     [&]()
+                                     {
+                                         for (int x = x0; x < x1; ++x)
+                                             for (int y = y0; y < y1; ++y)
+                                             {
+                                                 const Point world{float(x), float(y)};
+                                                 const auto material = materialAt(world, pathState != 0);
+                                                 const float shade = .84f + ((x * 17 + y * 31) % 13) * .009f;
+                                                 r.MaterialQuad(IsoProjection::ProjectGround(world + Point(-.5f, -.5f)),
+                                                                IsoProjection::ProjectGround(world + Point(.5f, -.5f)),
+                                                                IsoProjection::ProjectGround(world + Point(.5f, .5f)),
+                                                                IsoProjection::ProjectGround(world + Point(-.5f, .5f)),
+                                                                material,
+                                                                1,
+                                                                1,
+                                                                Color(shade, shade, shade));
+                                             }
+                                     });
             }
-
-            if (!IsoProjection::IsChunkVisible(x0, y0, x1, y1, offset, r.Width(), r.Height()))
-                continue;
-
-            r.DrawCachedGeometry(this, cx, cy,
-                                 offset,
-                                 [&]()
-                                 {
-                                     for (int x = x0; x < x1; ++x)
-                                         for (int y = y0; y < y1; ++y)
-                                         {
-                                             const Point world{float(x), float(y)};
-                                             const auto material = materialAt(world, pathState != 0);
-                                             const float shade = .84f + ((x * 17 + y * 31) % 13) * .009f;
-                                             r.MaterialQuad(IsoProjection::ProjectGround(world + Point(-.5f, -.5f)),
-                                                            IsoProjection::ProjectGround(world + Point(.5f, -.5f)),
-                                                            IsoProjection::ProjectGround(world + Point(.5f, .5f)),
-                                                            IsoProjection::ProjectGround(world + Point(-.5f, .5f)),
-                                                            material,
-                                                            1,
-                                                            1,
-                                                            Color(shade, shade, shade));
-                                         }
-                                 });
-        }
+    }
 }
 
 void Tutorial::DrawResident(const Resident& resident)

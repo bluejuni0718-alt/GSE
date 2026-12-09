@@ -28,17 +28,7 @@ namespace
         folder.resize(folder.find_last_of(L"/\\") + 1);
         const wchar_t* names[] = {L"Pine_A.rgba", L"Rock_1.rgba"};
         std::vector<unsigned char> pixels(cell * cell * 4);
-        for (int slot = 0; slot < 2; ++slot)
-        {
-            const std::wstring file = folder + L"Assets/Scenery/" + names[slot];
-            std::ifstream input(file.c_str(), std::ios::binary);
-            if (!input.read(reinterpret_cast<char*>(pixels.data()), pixels.size()) ||
-                input.peek() != std::char_traits<char>::eof())
-                continue;
-            for (int row = 0; row < cell; ++row)
-                std::memcpy(atlas.data() + row * pitch + slot * cell * 4,
-                            pixels.data() + row * cell * 4, cell * 4);
-        }
+        BindBatchTextures(batch.textures, batch.textureCount);
     }
 
     std::string ReadShader(const wchar_t* name)
@@ -295,6 +285,7 @@ void Renderer::Begin(Color c, float time)
 {
     Profiler::Get().Record(ProfileMetric::AnimationTextureBytes, double(animationTextureBytes));
     frameDrawCalls = 0;
+    preparedChunk = visibleChunkMiss = false;
     textureCount = 0;
     vertices.clear();
     elapsedTime = time;
@@ -392,16 +383,34 @@ void Renderer::UseTexture(GLuint texture)
     batchTextures[textureCount++] = texture;
 }
 
-void Renderer::DrawCachedGeometry(const void* map, int x, int y, Point offset, const std::function<void()>& builder)
+bool Renderer::CanPrepareCachedGeometry() const
+{
+    return !preparedChunk && !visibleChunkMiss;
+}
+
+void Renderer::DrawCachedGeometry(const void* map, int x, int y, Point offset, bool visible,
+                                  const std::function<void()>& builder)
 {
     Flush();
     auto& chunks = geometryCache[map];
     const auto key = std::make_pair(x, y);
     auto found = chunks.find(key);
+    if (!visible && (found != chunks.end() || !CanPrepareCachedGeometry()))
+        return;
+
     if (found == chunks.end())
     {
-        ProfileScope scope(ProfileMetric::TerrainBuildMs);
-        Profiler::Get().Record(ProfileMetric::TerrainMisses);
+        ProfileScope scope(visible ? ProfileMetric::TerrainBuildMs : ProfileMetric::TerrainPrewarmMs);
+        if (visible)
+        {
+            visibleChunkMiss = true;
+            Profiler::Get().Record(ProfileMetric::TerrainMisses);
+        }
+        else
+        {
+            preparedChunk = true;
+            Profiler::Get().Record(ProfileMetric::TerrainPrewarmed);
+        }
         found = chunks.emplace(key, std::vector<StaticBatch>{}).first;
         recordingGeometry = &found->second;
         builder();
@@ -410,6 +419,9 @@ void Renderer::DrawCachedGeometry(const void* map, int x, int y, Point offset, c
     }
     else
         Profiler::Get().Record(ProfileMetric::TerrainHits);
+
+    if (!visible)
+        return;
 
     Profiler::Get().Record(ProfileMetric::TerrainChunks);
     glUseProgram(program);

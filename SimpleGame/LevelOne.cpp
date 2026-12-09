@@ -783,54 +783,65 @@ void LevelOne::DrawWorld()
     constexpr int chunkColumns = (MapSize + chunkSize - 1) / chunkSize;
     const Point offset = Project(Point());
 
-    for (int cy = 0; cy < chunkColumns; ++cy)
-        for (int cx = 0; cx < chunkColumns; ++cx)
-        {
-            const int x0 = cx * chunkSize, y0 = cy * chunkSize;
-            const int x1 = std::min(MapSize, x0 + chunkSize);
-            const int y1 = std::min(MapSize, y0 + chunkSize);
-            if (!IsoProjection::IsChunkVisible(x0, y0, x1, y1, offset, renderer.Width(), renderer.Height()))
-                continue;
+    for (bool visiblePass : {true, false})
+    {
+        if (!visiblePass && !renderer.CanPrepareCachedGeometry())
+            break;
 
-            renderer.DrawCachedGeometry(this, cx, cy,
-                                        offset,
-                                        [&]()
-                                        {
-                                            for (int y = y0; y < y1; ++y)
-                                                for (int x = x0; x < x1; ++x)
-                                                {
-                                                    const Point p{float(x), float(y)};
-                                                    const Tile& tile = tiles[y * MapSize + x];
-                                                    auto material =
-                                                        tile.material == 1 ? Renderer::Dirt : Renderer::Grass;
-                                                    if (Distance(p - camp) < 5)
-                                                        material = Renderer::Stone;
-                                                    renderer.MaterialQuad(IsoProjection::ProjectGround(p + Point(-.5f, -.5f)),
-                                                                          IsoProjection::ProjectGround(p + Point(.5f, -.5f)),
-                                                                          IsoProjection::ProjectGround(p + Point(.5f, .5f)),
-                                                                          IsoProjection::ProjectGround(p + Point(-.5f, .5f)),
-                                                                          material);
-                                                }
-                                            // Terrain tiles do not overlap; water follows its base tile in
-                                            // each chunk.
-                                            for (int y = y0; y < y1; ++y)
-                                                for (int x = x0; x < x1; ++x)
-                                                {
-                                                    const Point p{float(x), float(y)};
-                                                    const Tile& tile = tiles[y * MapSize + x];
-                                                    if (tile.material != 2 || tile.blocked)
-                                                        continue;
-                                                    renderer.EffectQuad(IsoProjection::ProjectGround(p + Point(-.5f, -.5f)),
-                                                                        IsoProjection::ProjectGround(p + Point(.5f, -.5f)),
-                                                                        IsoProjection::ProjectGround(p + Point(.5f, .5f)),
-                                                                        IsoProjection::ProjectGround(p + Point(-.5f, .5f)),
-                                                                        Renderer::Effect::Water,
-                                                                        Color(1, 1, 1),
-                                                                        (p + Point(-.5f, -.5f)) * .25f,
-                                                                        (p + Point(.5f, .5f)) * .25f);
-                                                }
-                                        });
-        }
+        for (int cy = 0; cy < chunkColumns; ++cy)
+            for (int cx = 0; cx < chunkColumns; ++cx)
+            {
+                const int x0 = cx * chunkSize, y0 = cy * chunkSize;
+                const int x1 = std::min(MapSize, x0 + chunkSize);
+                const int y1 = std::min(MapSize, y0 + chunkSize);
+                const bool visible = IsoProjection::IsChunkVisible(x0, y0, x1, y1, offset, renderer.Width(), renderer.Height());
+                if (visible != visiblePass)
+                    continue;
+
+                if (!visible && (!renderer.CanPrepareCachedGeometry() ||
+                    !IsoProjection::IsChunkVisible(x0, y0, x1, y1, offset, renderer.Width(), renderer.Height(), 192.f)))
+                    continue;
+
+                renderer.DrawCachedGeometry(this, cx, cy, offset,
+                                            visible,
+                                            [&]()
+                                            {
+                                                for (int y = y0; y < y1; ++y)
+                                                    for (int x = x0; x < x1; ++x)
+                                                    {
+                                                        const Point p{float(x), float(y)};
+                                                        const Tile& tile = tiles[y * MapSize + x];
+                                                        auto material =
+                                                            tile.material == 1 ? Renderer::Dirt : Renderer::Grass;
+                                                        if (Distance(p - camp) < 5)
+                                                            material = Renderer::Stone;
+                                                        renderer.MaterialQuad(IsoProjection::ProjectGround(p + Point(-.5f, -.5f)),
+                                                                              IsoProjection::ProjectGround(p + Point(.5f, -.5f)),
+                                                                              IsoProjection::ProjectGround(p + Point(.5f, .5f)),
+                                                                              IsoProjection::ProjectGround(p + Point(-.5f, .5f)),
+                                                                              material);
+                                                    }
+                                                // Terrain tiles do not overlap; water follows its base tile in
+                                                // each chunk.
+                                                for (int y = y0; y < y1; ++y)
+                                                    for (int x = x0; x < x1; ++x)
+                                                    {
+                                                        const Point p{float(x), float(y)};
+                                                        const Tile& tile = tiles[y * MapSize + x];
+                                                        if (tile.material != 2 || tile.blocked)
+                                                            continue;
+                                                        renderer.EffectQuad(IsoProjection::ProjectGround(p + Point(-.5f, -.5f)),
+                                                                            IsoProjection::ProjectGround(p + Point(.5f, -.5f)),
+                                                                            IsoProjection::ProjectGround(p + Point(.5f, .5f)),
+                                                                            IsoProjection::ProjectGround(p + Point(-.5f, .5f)),
+                                                                            Renderer::Effect::Water,
+                                                                            Color(1, 1, 1),
+                                                                            (p + Point(-.5f, -.5f)) * .25f,
+                                                                            (p + Point(.5f, .5f)) * .25f);
+                                                    }
+                                            });
+            }
+    }
 }
 
 void LevelOne::DrawPlayer()

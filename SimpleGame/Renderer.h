@@ -75,7 +75,8 @@ public:
     void EndGpuProfile();
 
     // Builder emits fixed projected coordinates, independent of camera/viewport.
-    void DrawCachedGeometry(const void* map, int x, int y, Point offset, const std::function<void()>& builder);
+    void DrawCachedGeometry(const void* map, int x, int y, Point offset, bool visible, const std::function<void()>& builder);
+    bool CanPrepareCachedGeometry() const;
     void InvalidateCachedGeometry(const void* map, int x, int y);
     void ClearCachedGeometry(const void* map);
 
@@ -178,6 +179,7 @@ private:
 
     std::map<const void*, std::map<std::pair<int, int>, std::vector<StaticBatch>>> geometryCache;
     std::vector<StaticBatch>* recordingGeometry = nullptr;
+    bool preparedChunk = false, visibleChunkMiss = false;
     std::array<GLuint, 4> batchTextures{};
     int textureCount = 0, activeSlot = 0;
     std::uint64_t textUseSerial = 0;

@@ -25,13 +25,14 @@ namespace IsoProjection
     }
 
     // Chunk bounds contain tile centers from (x0, y0) through (x1 - 1, y1 - 1).
-    inline bool IsChunkVisible(int x0, int y0, int x1, int y1, Point origin, int width, int height)
+    inline bool IsChunkVisible(int x0, int y0, int x1, int y1, Point origin, int width, int height,
+                               float margin = 0)
     {
         const Point center = origin + ProjectGround({(x0 + x1 - 1) * .5f, (y0 + y1 - 1) * .5f});
         const float span = (x1 - x0 + y1 - y0) * .5f;
         const float radiusX = span * TileHalfWidth;
         const float radiusY = span * TileHalfHeight;
-        return center.x + radiusX >= 0 && center.x - radiusX <= width &&
-               center.y + radiusY >= 0 && center.y - radiusY <= height;
+        return center.x + radiusX >= -margin && center.x - radiusX <= width + margin &&
+               center.y + radiusY >= -margin && center.y - radiusY <= height + margin;
     }
 }

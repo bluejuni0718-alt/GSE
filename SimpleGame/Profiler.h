@@ -71,6 +71,8 @@ enum class ProfileMetric
     SpatialUpdates,
     SpatialCells,
     RenderCandidates,
+    TerrainPrewarmMs,
+    TerrainPrewarmed,
     Count
 };
 
@@ -198,7 +200,9 @@ public:
                                       "cpu_render_spatial_sync_ms",
                                       "render_spatial_actor_updates",
                                       "render_spatial_cells_queried",
-                                      "render_candidate_actors"};
+                                      "render_candidate_actors",
+                                      "cpu_terrain_prewarm_ms",
+                                      "terrain_chunks_prewarmed"};
         static_assert(sizeof(names) / sizeof(names[0]) == size_t(ProfileMetric::Count),
                       "Every metric needs a stable log name");
 
