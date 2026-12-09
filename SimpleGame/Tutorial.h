@@ -194,6 +194,7 @@ private:
         PickHerbs,
         InspectTracks,
         InspectEquipment,
+        InspectStoryAltar,
         Shrine
     };
 
@@ -208,7 +209,15 @@ private:
     int FindResident(const char* contentId) const;
 
     const Point shrineEntrance{176, 152};
-    bool chapterThreeStarted = false;
+    enum class ShrineQuest
+    {
+        NotStarted,
+        InspectAltar,
+        FollowStoneTrail
+    };
+
+    ShrineQuest shrineQuest = ShrineQuest::NotStarted;
+    const Point stoneTrailLocation{176, 183};
 
     bool IsShrineRoadOpen() const
     {

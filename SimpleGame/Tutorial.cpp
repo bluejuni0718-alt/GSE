@@ -158,7 +158,7 @@ void Tutorial::Reset()
     sealQuest = SealQuest::AwaitingRequest;
     herbQuest = HerbQuest::Intro;
     patrolQuest = PatrolQuest::NotStarted;
-    chapterThreeStarted = false;
+    shrineQuest = ShrineQuest::NotStarted;
     const int herbalistIndex = mode == Mode::Story ? FindResident(HerbalistId) : -1;
     if (herbalistIndex >= 0)
     {
@@ -484,9 +484,13 @@ Tutorial::Interaction Tutorial::ResolveInteraction() const
         return {InteractionKind::InspectTracks};
     if (patrolQuest == PatrolQuest::SearchEquipment && Length(player - patrolEquipmentLocation) < 2.f)
         return {InteractionKind::InspectEquipment};
-    if (mode != Mode::Story && sealQuest != SealQuest::AwaitingRequest &&
-        !shrineActor->IsPendingDestroy() && Length(player - ShrineLocation()) < 3.5f)
-        return {InteractionKind::Shrine};
+    if (!shrineActor->IsPendingDestroy() && Length(player - ShrineLocation()) < 3.5f)
+    {
+        if (mode == Mode::Story && shrineQuest == ShrineQuest::InspectAltar)
+            return {InteractionKind::InspectStoryAltar};
+        if (mode != Mode::Story && sealQuest != SealQuest::AwaitingRequest)
+            return {InteractionKind::Shrine};
+    }
     return {};
 }
 
@@ -625,6 +629,11 @@ void Tutorial::Interact()
     {
         patrolQuest = PatrolQuest::ReadyToReport;
         Tell(L"장비에 오래된 제단을 가리키는 표식이 있습니다. 만석에게 보고하세요.");
+    }
+    else if (interaction.kind == InteractionKind::InspectStoryAltar)
+    {
+        shrineQuest = ShrineQuest::FollowStoneTrail;
+        Tell(L"제단 뒤에서 안개에 묻힌 돌길이 드러났습니다. 폐허로 이어지는 흔적입니다.");
     }
     else if (interaction.kind == InteractionKind::Shrine)
     {
@@ -795,10 +804,10 @@ void Tutorial::UpdatePlayer(float dt)
         Tell(L"제2장 · 숲길의 흔적");
     }
 
-    if (IsShrineRoadOpen() && !chapterThreeStarted &&
+    if (IsShrineRoadOpen() && shrineQuest == ShrineQuest::NotStarted &&
         !IsInsideShrineApproach(previous) && IsInsideShrineApproach(current))
     {
-        chapterThreeStarted = true;
+        shrineQuest = ShrineQuest::InspectAltar;
         Tell(L"제3장 · 잠든 제단");
     }
 
@@ -1605,16 +1614,18 @@ void Tutorial::Hud()
             objective = L"고갯길에서 버려진 순찰 장비 조사하기 [E]";
         else if (patrolQuest == PatrolQuest::ReadyToReport)
             objective = L"마을의 이장 만석에게 제단 단서 보고하기 [E]";
-        else if (!chapterThreeStarted)
+        else if (shrineQuest == ShrineQuest::NotStarted)
             objective = L"고갯길 너머 열린 제단 입구 지나기";
+        else if (shrineQuest == ShrineQuest::InspectAltar)
+            objective = L"안개가 드리운 오래된 제단 조사하기 [E]";
         else
-            objective = L"안개가 드리운 오래된 제단으로 다가가기";
+            objective = L"제단 뒤편에서 폐허로 이어지는 돌길 찾기";
     }
 
     r.Rect(18, 110, std::min(w - 230, 570.f), 60, Color(.025f, .045f, .05f, .9f));
     const wchar_t* heading = mode == Mode::Story
                                  ? (storyIntro ? L"솔내골 도입부"
-                                    : chapterThreeStarted ? L"제3장 · 잠든 제단"
+                                    : shrineQuest != ShrineQuest::NotStarted ? L"제3장 · 잠든 제단"
                                     : patrolQuest != PatrolQuest::NotStarted ? L"제2장 · 숲길의 흔적"
                                                                              : L"제1장 · 낯선 마을")
                                  : L"주요 의뢰  ·  솔내골의 꺼진 장승";
@@ -1680,7 +1691,7 @@ void Tutorial::Hud()
         r.Rect(p.x - 2, p.y - 5, 4, 10, Color(.54f, 1, .52f));
         r.Rect(p.x - 5, p.y - 2, 10, 4, Color(.54f, 1, .52f));
     }
-    if (IsForestRoadOpen() && !chapterThreeStarted)
+    if (IsForestRoadOpen() && shrineQuest == ShrineQuest::NotStarted)
     {
         const int elder = patrolQuest == PatrolQuest::ReadyToReport ? FindResident(ElderId) : -1;
         const Point elderLocation = elder >= 0 ? residents[elder].GetActorLocation() : npc;
@@ -1693,9 +1704,11 @@ void Tutorial::Hud()
         r.Rect(p.x - 1.5f, p.y - 4, 3, 8, Color(1, .82f, .36f));
         r.Rect(p.x - 4, p.y - 1.5f, 8, 3, Color(1, .82f, .36f));
     }
-    if ((mode != Mode::Story || chapterThreeStarted) && !shrineActor->IsPendingDestroy())
+    if ((mode != Mode::Story || shrineQuest != ShrineQuest::NotStarted) && !shrineActor->IsPendingDestroy())
     {
-        const Point p = mini(ShrineLocation());
+        const Point destination = shrineQuest == ShrineQuest::FollowStoneTrail ? stoneTrailLocation
+                                                                                : ShrineLocation();
+        const Point p = mini(destination);
         r.Ellipse(p, 5, 5, Color(.02f, .03f, .03f));
         r.Rect(p.x - 1.5f, p.y - 4, 3, 8, Color(.3f, 1, .87f));
         r.Rect(p.x - 4, p.y - 1.5f, 8, 3, Color(.3f, 1, .87f));
@@ -1735,6 +1748,8 @@ void Tutorial::Hud()
         prompt = L"[E] 순찰대의 발자국 조사";
     else if (interaction.kind == InteractionKind::InspectEquipment)
         prompt = L"[E] 버려진 순찰 장비 조사";
+    else if (interaction.kind == InteractionKind::InspectStoryAltar)
+        prompt = L"[E] 오래된 제단 조사";
     else if (interaction.kind == InteractionKind::Shrine)
         prompt = IsShortcutOpen() ? L"장승에 온기가 돌아왔습니다" : L"[E] 장승의 봉인 복구";
     else
@@ -2133,6 +2148,20 @@ void Tutorial::CreateRouteActors()
                     r.Line(left + Point(0, -15), right + Point(0, -15), 6, wood);
                     r.Line(left + Point(0, -33), right + Point(0, -33), 6, wood);
                 }
+            });
+
+        auto trail = SpawnActor<Actor>(stoneTrailLocation, "ShrineStoneTrail");
+        trail->AttachTo(environmentRoot);
+        auto* trailActor = trail.get();
+        trail->SetGroundFunction(
+            [this, trailActor](Renderer&)
+            {
+                if (shrineQuest != ShrineQuest::FollowStoneTrail)
+                    return;
+
+                const Point location = trailActor->GetActorLocation();
+                for (int i = 0; i < 4; ++i)
+                    GroundDiamond(location + Point(0, i - 2.f), .42f, Color(.52f, .57f, .53f));
             });
 
         auto marker = SpawnActor<Actor>(forestTrailMarker, "PatrolTracks");
