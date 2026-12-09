@@ -10,12 +10,20 @@
 class Tutorial : public Scene
 {
 public:
-    explicit Tutorial(Renderer& renderer, bool villageTest = false);
+    enum class Mode
+    {
+        Tutorial,
+        VillageTest,
+        Story
+    };
+
+    explicit Tutorial(Renderer& renderer, Mode mode = Mode::Tutorial);
 
     ~Tutorial() override
     {
         FinishMonitorSnapshot(true);
         ShutdownActors();
+        r.ClearCachedGeometry(this);
     }
 
     void Update(float dt) override;
@@ -148,9 +156,106 @@ private:
         bool walking = false;
     };
 
+    const Mode mode;
     bool villageTest = false;
+    enum class HerbQuest
+    {
+        Intro,
+        Offered,
+        Searching,
+        ReadyToReport,
+        Complete
+    };
+
+    static constexpr int HerbOfferDialog = 3;
+    static constexpr int HerbReportDialog = 4;
+    HerbQuest herbQuest = HerbQuest::Intro;
+    const Point herbBundleLocation{37, 25};
+    static constexpr float HerbPickupRange = 2.f;
+    static constexpr float ForestEntranceX = 38.f;
+    const Point forestTrailMarker{54, 25};
+    const Point patrolEquipmentLocation{76, 38};
+
+    enum class PatrolQuest
+    {
+        NotStarted,
+        InspectTracks,
+        SearchEquipment,
+        ReadyToReport,
+        Reported
+    };
+
+    static constexpr int PatrolReportDialog = 5;
+    PatrolQuest patrolQuest = PatrolQuest::NotStarted;
+    enum class InteractionKind
+    {
+        None,
+        Talk,
+        PickHerbs,
+        InspectTracks,
+        InspectEquipment,
+        InspectStoryAltar,
+        Shrine
+    };
+
+
+    struct Interaction
+    {
+        InteractionKind kind = InteractionKind::None;
+        int resident = -1;
+    };
+
+    Interaction ResolveInteraction() const;
+    int FindResident(const char* contentId) const;
+
+    const Point shrineEntrance{176, 152};
+    enum class ShrineQuest
+    {
+        NotStarted,
+        InspectAltar,
+        FollowStoneTrail
+    };
+
+    ShrineQuest shrineQuest = ShrineQuest::NotStarted;
+    const Point stoneTrailLocation{176, 183};
+
+    bool IsShrineRoadOpen() const
+    {
+        return mode == Mode::Story && patrolQuest == PatrolQuest::Reported;
+    }
+
+    bool IsInsideShrineApproach(Point location) const
+    {
+        return location.x >= shrineEntrance.x - 12 && location.y > shrineEntrance.y;
+    }
+
+    bool IsForestRoadOpen() const
+    {
+        return mode == Mode::Story && herbQuest == HerbQuest::Complete;
+    }
+
+    bool CombatAvailable() const;
     int mapSize = 200;
-    bool villageReported = false, resetRequested = false;
+    enum class SealQuest
+    {
+        AwaitingRequest,
+        Hunting,
+        ReadyToReport,
+        Reported
+    };
+
+    SealQuest sealQuest = SealQuest::AwaitingRequest;
+    bool IsShortcutOpen() const
+    {
+        return sealQuest == SealQuest::ReadyToReport || sealQuest == SealQuest::Reported;
+    }
+
+    bool IsTutorialComplete() const
+    {
+        return mode == Mode::Tutorial && sealQuest == SealQuest::Reported;
+    }
+
+    bool resetRequested = false;
     std::vector<Point> villageCenters;
     int terrainPathState = -1;
     Renderer& r;
@@ -181,8 +286,8 @@ private:
     ActorList<Prop> props{*this};
 
     bool keys[256] = {};
-    bool paused = false, dead = false, complete = false, moving = false, herbalGift = false;
-    int quest = 0, dialog = -1, speaker = -1, potions = 0, materials = 0;
+    bool paused = false, dead = false, moving = false, herbalGift = false;
+    int dialog = -1, speaker = -1, potions = 0, materials = 0;
 
     float hp = 100, elapsed = 0, clock = 0, hitTimer = 0, attackCD = 0, spellCD = 0, dashCD = 0, dashTime = 0;
     float slash = 0, noticeTime = 0, walkPhase = 0;

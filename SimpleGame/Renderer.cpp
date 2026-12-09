@@ -262,7 +262,8 @@ Renderer::Renderer(int w, int h)
 
 Renderer::~Renderer()
 {
-    ClearCachedGeometry();
+    while (!geometryCache.empty())
+        ClearCachedGeometry(geometryCache.begin()->first);
     for (GLuint texture : animationTextures)
         glDeleteTextures(1, &texture);
     glDeleteQueries(GLsizei(gpuQueries.size()), gpuQueries.data());
@@ -294,6 +295,9 @@ void Renderer::Begin(Color c, float time)
 {
     Profiler::Get().Record(ProfileMetric::AnimationTextureBytes, double(animationTextureBytes));
     frameDrawCalls = 0;
+    preparedChunk = visibleChunkMiss = false;
+    streamOffset = 0;
+    streamNeedsStorage = true;
     textureCount = 0;
     vertices.clear();
     elapsedTime = time;
@@ -363,8 +367,22 @@ void Renderer::Flush()
         BindBatchTextures(batchTextures, textureCount);
         glBindVertexArray(vao);
         glBindBuffer(GL_ARRAY_BUFFER, vbo);
-        glBufferData(GL_ARRAY_BUFFER, bytes, vertices.data(), GL_STREAM_DRAW);
-        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
+        const auto uploadSize = static_cast<GLsizeiptr>(bytes);
+        if (streamNeedsStorage || uploadSize > streamCapacity - streamOffset)
+        {
+            if (uploadSize > streamCapacity - streamOffset)
+                streamCapacity = std::max(streamOffset + uploadSize, std::max<GLsizeiptr>(64 * 1024, streamCapacity * 2));
+
+            // Orphan on the first flush of a frame or when wrapping, so queued draws retain their data.
+            glBufferData(GL_ARRAY_BUFFER, streamCapacity, nullptr, GL_STREAM_DRAW);
+            Profiler::Get().Record(ProfileMetric::StreamStorageResets);
+            streamNeedsStorage = false;
+            streamOffset = 0;
+        }
+        glBufferSubData(GL_ARRAY_BUFFER, streamOffset, uploadSize, vertices.data());
+        glDrawArrays(GL_TRIANGLES, static_cast<GLint>(streamOffset / sizeof(Vertex)),
+                     static_cast<GLsizei>(vertices.size()));
+        streamOffset += uploadSize;
         ++frameDrawCalls;
         Profiler::Get().Record(ProfileMetric::Vertices, double(vertices.size()));
         glBindVertexArray(0);
@@ -391,15 +409,44 @@ void Renderer::UseTexture(GLuint texture)
     batchTextures[textureCount++] = texture;
 }
 
-void Renderer::DrawCachedGeometry(int key, Point offset, const std::function<void()>& builder)
+void Renderer::BeginCachedGeometryPass(Point offset)
 {
     Flush();
-    auto found = geometryCache.find(key);
-    if (found == geometryCache.end())
+    cachedPassTextures.fill(0);
+    glUseProgram(program);
+    glUniform2f(viewport, float(width), float(height));
+    glUniform2f(offsetUniform, offset.x, offset.y);
+    glUniform1f(timeUniform, elapsedTime);
+}
+
+bool Renderer::CanPrepareCachedGeometry() const
+{
+    return !preparedChunk && !visibleChunkMiss;
+}
+
+void Renderer::DrawCachedGeometry(const void* map, int x, int y, bool visible,
+                                  const std::function<void()>& builder)
+{
+    auto& chunks = geometryCache[map];
+    const auto key = std::make_pair(x, y);
+    auto found = chunks.find(key);
+    if (!visible && (found != chunks.end() || !CanPrepareCachedGeometry()))
+        return;
+
+    if (found == chunks.end())
     {
-        ProfileScope scope(ProfileMetric::TerrainBuildMs);
-        Profiler::Get().Record(ProfileMetric::TerrainMisses);
-        found = geometryCache.emplace(key, std::vector<StaticBatch>{}).first;
+        ProfileScope scope(visible ? ProfileMetric::TerrainBuildMs : ProfileMetric::TerrainPrewarmMs);
+        if (visible)
+        {
+            visibleChunkMiss = true;
+            Profiler::Get().Record(ProfileMetric::TerrainMisses);
+        }
+        else
+        {
+            preparedChunk = true;
+            Profiler::Get().Record(ProfileMetric::TerrainPrewarmed);
+        }
+        found = chunks.emplace(key, std::vector<StaticBatch>{}).first;
         recordingGeometry = &found->second;
         builder();
         Flush();
@@ -408,41 +455,67 @@ void Renderer::DrawCachedGeometry(int key, Point offset, const std::function<voi
     else
         Profiler::Get().Record(ProfileMetric::TerrainHits);
 
+    if (!visible)
+        return;
+
     Profiler::Get().Record(ProfileMetric::TerrainChunks);
-    glUseProgram(program);
-    glUniform2f(viewport, float(width), float(height));
-    glUniform2f(offsetUniform, offset.x, offset.y);
-    glUniform1f(timeUniform, elapsedTime);
     for (const auto& batch : found->second)
     {
-        BindBatchTextures(batch.textures, batch.textureCount);
+        for (int slot = 0; slot < batch.textureCount; ++slot)
+        {
+            if (cachedPassTextures[slot] == batch.textures[slot])
+                continue;
+
+            glActiveTexture(GL_TEXTURE0 + slot);
+            glBindTexture(GL_TEXTURE_2D, batch.textures[slot]);
+            cachedPassTextures[slot] = batch.textures[slot];
+            Profiler::Get().Record(ProfileMetric::TerrainTextureBinds);
+        }
         glBindVertexArray(batch.vao);
         glDrawArrays(GL_TRIANGLES, 0, batch.count);
         ++frameDrawCalls;
         Profiler::Get().Record(ProfileMetric::Vertices, batch.count);
     }
+}
+
+void Renderer::EndCachedGeometryPass()
+{
+    glActiveTexture(GL_TEXTURE0);
     glUniform2f(offsetUniform, 0, 0);
     glBindVertexArray(0);
     glUseProgram(0);
 }
 
-void Renderer::InvalidateCachedGeometry(int key)
+void Renderer::InvalidateCachedGeometry(const void* map, int x, int y)
 {
-    auto found = geometryCache.find(key);
-    if (found == geometryCache.end())
+    auto owner = geometryCache.find(map);
+    if (owner == geometryCache.end())
+        return;
+
+    auto& chunks = owner->second;
+    auto found = chunks.find({x, y});
+    if (found == chunks.end())
         return;
     for (const auto& batch : found->second)
     {
         glDeleteBuffers(1, &batch.buffer);
         glDeleteVertexArrays(1, &batch.vao);
     }
-    geometryCache.erase(found);
+    chunks.erase(found);
 }
 
-void Renderer::ClearCachedGeometry()
+void Renderer::ClearCachedGeometry(const void* map)
 {
-    while (!geometryCache.empty())
-        InvalidateCachedGeometry(geometryCache.begin()->first);
+    auto owner = geometryCache.find(map);
+    if (owner == geometryCache.end())
+        return;
+
+    while (!owner->second.empty())
+    {
+        const auto key = owner->second.begin()->first;
+        InvalidateCachedGeometry(map, key.first, key.second);
+    }
+    geometryCache.erase(owner);
 }
 
 void Renderer::BeginGpuProfile()
@@ -688,6 +761,17 @@ bool Renderer::ModelSprite(Point foot, const std::string& id, int direction, flo
     return true;
 }
 
+void Renderer::PersonModel(Point foot, const std::string& id, Motion motion, float phase,
+                           int animatedDirection, int fallbackDirection, int style, int frame, Color tint)
+{
+    if (!id.empty() &&
+        (AnimatedModel(foot, id, animatedDirection, motion, phase, 128, tint) ||
+         ModelSprite(foot, id, fallbackDirection, 96, tint)))
+        return;
+
+    DrawBasicPerson(foot, style, fallbackDirection, frame, tint);
+}
+
 void Renderer::Person(Point p, int style, int direction, int frame, Color tint)
 {
     const char* modelIds[] = {
@@ -695,12 +779,15 @@ void Renderer::Person(Point p, int style, int direction, int frame, Color tint)
     if (style >= 0 && style < 5)
     {
         const Motion motion = frame == 0 ? Motion::Idle : frame == 7 ? Motion::Attack : Motion::Walk;
-        if (AnimatedModel(
-                p, modelIds[style], direction, motion, frame == 7 ? .5f : (frame - 1) / 6.f, 128, tint) ||
-            ModelSprite(p, modelIds[style], direction, 96, tint))
-            return;
+        PersonModel(p, modelIds[style], motion, frame == 7 ? .5f : (frame - 1) / 6.f,
+                    direction, direction, style, frame, tint);
+        return;
     }
+    DrawBasicPerson(p, style, direction, frame, tint);
+}
 
+void Renderer::DrawBasicPerson(Point p, int style, int direction, int frame, Color tint)
+{
     style = std::max(0, std::min(6, style));
     direction = std::max(0, std::min(3, direction));
     frame = std::max(0, std::min(7, frame));

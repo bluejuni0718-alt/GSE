@@ -16,6 +16,7 @@ public:
     ~LevelOne() override
     {
         ShutdownActors();
+        renderer.ClearCachedGeometry(this);
     }
 
     void Update(float dt) override;

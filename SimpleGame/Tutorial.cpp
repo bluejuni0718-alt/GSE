@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Tutorial.h"
+#include "IsoProjection.h"
 #include "Profiler.h"
 
 #include <algorithm>
@@ -10,6 +11,8 @@
 
 namespace
 {
+    constexpr char ElderId[] = "NPC_ELDER";
+    constexpr char HerbalistId[] = "NPC_HERBALIST";
     constexpr float HouseCollisionRadius = 2.3f;
 
     float Length(Point p)
@@ -28,6 +31,9 @@ namespace
         return a.x * b.x + a.y * b.y;
     }
 
+    const Point ShortcutStart(16, 24);
+    constexpr float ShortcutRadius = 3.8f;
+
     float SegmentDistance(Point p, Point a, Point b)
     {
         Point d = b - a;
@@ -41,8 +47,8 @@ namespace
     }
 }
 
-Tutorial::Tutorial(Renderer& renderer, bool testVillage)
-    : villageTest(testVillage), mapSize(testVillage ? 400 : 200), r(renderer),
+Tutorial::Tutorial(Renderer& renderer, Mode mode)
+    : mode(mode), villageTest(mode == Mode::VillageTest), mapSize(villageTest ? 400 : 200), r(renderer),
       playerActor(SpawnActor<Actor>(Point(10, 24), "Player")),
       shrineActor(SpawnActor<Actor>(Point(176, 176), "Shrine"))
 {
@@ -51,6 +57,13 @@ Tutorial::Tutorial(Renderer& renderer, bool testVillage)
     road = {{10, 24}, {76, 24}, {76, 120}, {176, 120}, {176, 176}};
     branches = {
         {{76, 24}, {140, 24}}, {{140, 24}, {176, 52}}, {{76, 120}, {30, 145}}, {{30, 145}, {60, 180}}};
+    if (mode == Mode::Story)
+    {
+        const Point bend(54, 38);
+        branches.emplace_back(forestTrailMarker, bend);
+        branches.emplace_back(bend, patrolEquipmentLocation);
+    }
+
     for (Point location : {Point(6, 28),
                            Point(20, 14),
                            Point(26, 36),
@@ -59,19 +72,54 @@ Tutorial::Tutorial(Renderer& renderer, bool testVillage)
                            Point(139, 28),
                            Point(68, 76)})
         houses.emplace_back(location, "House");
-    residents.emplace_back(npc, 1, L"이장 · 만석", L"장승의 봉인이 훼손된 뒤로 숲에서 요괴가 내려오고 있소.");
-    residents.emplace_back(
+    residents.emplace_back(npc, 1, L"이장 · 만석", L"장승의 봉인이 훼손된 뒤로 숲에서 요괴가 내려오고 있소.")
+        .contentId = ElderId;
+    auto& herbalist = residents.emplace_back(
         Point(22, 28), 2, L"약초꾼 · 연화", L"산길에 들기 전 약을 챙기세요. 회복약 두 개를 드릴게요.");
+    herbalist.contentId = HerbalistId;
+    if (mode == Mode::Story)
+    {
+        herbalist.home = herbalist.GetActorLocation();
+        herbalist.route = {{22, 24}, {45, 24}, {22, 24}, herbalist.home};
+        herbalist.SetTickGroup(ActorTickGroup::Wildlife);
+        auto* walker = &herbalist;
+        herbalist.SetTickFunction(
+            [this, walker](float dt)
+            {
+                if (!IsShrineRoadOpen())
+                    return;
+
+                const Point target = walker->route[walker->routeIndex];
+                const Point delta = target - walker->GetActorLocation();
+                const float distance = Length(delta);
+                if (distance < .1f)
+                {
+                    walker->routeIndex = (walker->routeIndex + 1) % walker->route.size();
+                    return;
+                }
+
+                const Point previous = walker->GetActorLocation();
+                walker->direction = Unit(delta);
+                Move(*walker, walker->direction * std::min(distance, walker->speed * dt));
+                const float traveled = Length(walker->GetActorLocation() - previous);
+                walker->walking = traveled > .0001f;
+                walker->phase += traveled * 3;
+            });
+    }
     residents.emplace_back(
-        Point(26, 42), 1, L"농부 · 돌쇠", L"노루와 산토끼는 먼저 덤비지 않아요. 놀라지 않게 지나가세요.");
+        Point(26, 42), 1, L"농부 · 돌쇠", L"노루와 산토끼는 먼저 덤비지 않아요. 놀라지 않게 지나가세요.")
+        .contentId = "NPC_FARMER";
     residents.emplace_back(
-        Point(130, 24), 4, L"보부상 · 덕수", L"동쪽 샛길에도 마을이 있소. 푸른 불을 따라가지는 마시오.");
+        Point(130, 24), 4, L"보부상 · 덕수", L"동쪽 샛길에도 마을이 있소. 푸른 불을 따라가지는 마시오.")
+        .contentId = "NPC_PEDDLER";
     residents.emplace_back(
-        Point(76, 80), 3, L"나무꾼 · 길상", L"숲의 허깨비는 붉은 기운이 모인 뒤 공격하오. 옆으로 피하시오.");
+        Point(76, 80), 3, L"나무꾼 · 길상", L"숲의 허깨비는 붉은 기운이 모인 뒤 공격하오. 옆으로 피하시오.")
+        .contentId = "NPC_WOODCUTTER";
     residents.emplace_back(Point(165, 120),
                            2,
                            L"행각승 · 혜담",
-                           L"요괴 넷을 물리치고 장승에 부적을 붙이시오. 산길이 다시 열릴 것이오.");
+                           L"요괴 넷을 물리치고 장승에 부적을 붙이시오. 산길이 다시 열릴 것이오.")
+        .contentId = "NPC_MONK";
     if (villageTest)
         CreateVillage();
     unsigned seed = 1729;
@@ -107,9 +155,23 @@ void Tutorial::Reset()
     hp = 100;
     potions = 0;
     materials = 0;
-    quest = 0;
+    sealQuest = SealQuest::AwaitingRequest;
+    herbQuest = HerbQuest::Intro;
+    patrolQuest = PatrolQuest::NotStarted;
+    shrineQuest = ShrineQuest::NotStarted;
+    const int herbalistIndex = mode == Mode::Story ? FindResident(HerbalistId) : -1;
+    if (herbalistIndex >= 0)
+    {
+        auto& herbalist = residents[herbalistIndex];
+        herbalist.SetActorLocation(herbalist.home);
+        herbalist.direction = Point(1, 0);
+        herbalist.routeIndex = 0;
+        herbalist.walking = false;
+        herbalist.phase = 0;
+    }
+    noticeTime = 0;
     dialog = -1;
-    paused = dead = complete = moving = herbalGift = false;
+    paused = dead = moving = herbalGift = false;
     elapsed = 0;
     clock = 0;
     walkPhase = 0;
@@ -118,10 +180,13 @@ void Tutorial::Reset()
     hitTimer = attackCD = spellCD = dashCD = dashTime = slash = 0;
     shots.clear();
     enemies.clear();
-    enemies.emplace_back(Point(54, 24), 0, 100.f);
-    enemies.emplace_back(Point(76, 96), 0, 140.f);
-    enemies.emplace_back(Point(80, 102), 1, 100.f);
-    enemies.emplace_back(Point(176, 170), 2, 250.f);
+    if (mode != Mode::Story)
+    {
+        enemies.emplace_back(Point(54, 24), 0, 100.f);
+        enemies.emplace_back(Point(76, 96), 0, 140.f);
+        enemies.emplace_back(Point(80, 102), 1, 100.f);
+        enemies.emplace_back(Point(176, 170), 2, 250.f);
+    }
     animals.clear();
     const Point habitats[] = {
         {30, 28}, {36, 24}, {59, 27}, {72, 65}, {92, 119}, {128, 26}, {174, 140}, {32, 146}, {58, 176}};
@@ -183,7 +248,7 @@ bool Tutorial::Path(Point p, bool shortcut) const
     if (Length(p - Point(130, 24)) < 10 || Length(p - Point(30, 145)) < 9)
         return true;
 
-    if (shortcut && SegmentDistance(p, Point(16, 24), ShrineLocation()) < 3.8f)
+    if (shortcut && SegmentDistance(p, ShortcutStart, ShrineLocation()) < ShortcutRadius)
         return true;
 
     return false;
@@ -210,10 +275,15 @@ bool Tutorial::Walkable(Point p) const
     if (villageTest)
         return true;
 
-    if (quest == 0 && p.x > 38)
+    const bool forestRoadClosed = mode == Mode::Story ? !IsForestRoadOpen()
+                                                      : sealQuest == SealQuest::AwaitingRequest;
+    if (forestRoadClosed && p.x > ForestEntranceX)
         return false;
 
-    return Path(p, quest >= 2);
+    if (mode == Mode::Story && !IsShrineRoadOpen() && IsInsideShrineApproach(p))
+        return false;
+
+    return Path(p, IsShortcutOpen());
 }
 
 void Tutorial::Move(Point& p, Point delta)
@@ -237,8 +307,7 @@ void Tutorial::Move(Point& p, Point delta)
 
 Point Tutorial::Project(Point p, float z) const
 {
-    p = p - camera;
-    return {r.Width() * .5f + (p.x - p.y) * 36, r.Height() * .55f + (p.x + p.y) * 18 - z};
+    return IsoProjection::Project(p, camera, {r.Width() * .5f, r.Height() * .55f}, z);
 }
 
 Point Tutorial::Aim() const
@@ -248,7 +317,7 @@ Point Tutorial::Aim() const
     if (Length(d) < 4)
         return facing;
 
-    return Unit(Point(d.x / 72 + d.y / 36, d.y / 36 - d.x / 72));
+    return Unit(IsoProjection::UnprojectGround(d));
 }
 
 void Tutorial::Mouse(int x, int y, bool attack)
@@ -286,7 +355,7 @@ void Tutorial::Key(unsigned char raw, bool down)
         {
             dialog = -1;
         }
-        else if (!dead && !complete)
+        else if (!dead && !IsTutorialComplete())
             paused = !paused;
         ClearInput();
         return;
@@ -305,9 +374,9 @@ void Tutorial::Key(unsigned char raw, bool down)
         return;
     }
 
-    if (key == 13 && (dead || complete))
+    if (key == 13 && (dead || IsTutorialComplete()))
     {
-        if (complete)
+        if (IsTutorialComplete())
             Reset();
         else
         {
@@ -337,7 +406,7 @@ void Tutorial::Key(unsigned char raw, bool down)
         return;
     }
 
-    if (paused || dead || complete || resetRequested)
+    if (paused || dead || IsTutorialComplete() || resetRequested)
         return;
 
     if (key == 'e')
@@ -391,6 +460,40 @@ int Tutorial::NearbyResident() const
     return result;
 }
 
+int Tutorial::FindResident(const char* contentId) const
+{
+    for (size_t i = 0; i < residents.size(); ++i)
+        if (!residents[i].IsPendingDestroy() && residents[i].contentId == contentId)
+            return int(i);
+    return -1;
+}
+
+Tutorial::Interaction Tutorial::ResolveInteraction() const
+{
+    if (dialog >= 0 || paused || dead || resetRequested || IsTutorialComplete())
+        return {};
+
+    const int nearby = NearbyResident();
+    if (nearby >= 0)
+        return {InteractionKind::Talk, nearby};
+
+    const Point player = PlayerLocation();
+    if (herbQuest == HerbQuest::Searching && Length(player - herbBundleLocation) < HerbPickupRange)
+        return {InteractionKind::PickHerbs};
+    if (patrolQuest == PatrolQuest::InspectTracks && Length(player - forestTrailMarker) < 2.f)
+        return {InteractionKind::InspectTracks};
+    if (patrolQuest == PatrolQuest::SearchEquipment && Length(player - patrolEquipmentLocation) < 2.f)
+        return {InteractionKind::InspectEquipment};
+    if (!shrineActor->IsPendingDestroy() && Length(player - ShrineLocation()) < 3.5f)
+    {
+        if (mode == Mode::Story && shrineQuest == ShrineQuest::InspectAltar)
+            return {InteractionKind::InspectStoryAltar};
+        if (mode != Mode::Story && sealQuest != SealQuest::AwaitingRequest)
+            return {InteractionKind::Shrine};
+    }
+    return {};
+}
+
 void Tutorial::Interact()
 {
     if (speaker >= 0 && residents[speaker].IsPendingDestroy())
@@ -400,7 +503,7 @@ void Tutorial::Interact()
     }
     if (dialog >= 10)
     {
-        if (speaker == 1 && !herbalGift)
+        if (speaker >= 0 && residents[speaker].contentId == HerbalistId && !herbalGift)
         {
             potions += 2;
             hp = 100;
@@ -415,20 +518,40 @@ void Tutorial::Interact()
 
     if (dialog >= 0)
     {
-        if (dialog == 0)
+        if (dialog == HerbOfferDialog)
+        {
+            herbQuest = HerbQuest::Searching;
+            enemies.emplace_back(Point(33, 24), 0, 50.f).questTarget = false;
+            dialog = speaker = -1;
+            Tell(L"의뢰 수락: 숲 입구의 약초 꾸러미를 찾아오세요.");
+        }
+        else if (dialog == HerbReportDialog && herbQuest == HerbQuest::ReadyToReport)
+        {
+            herbQuest = HerbQuest::Complete;
+            ++potions;
+            dialog = speaker = -1;
+            Tell(L"회복약 한 개를 받았습니다. 동쪽 큰길의 숲 입구가 열렸습니다.");
+        }
+        else if (dialog == PatrolReportDialog && patrolQuest == PatrolQuest::ReadyToReport)
+        {
+            patrolQuest = PatrolQuest::Reported;
+            dialog = speaker = -1;
+            ClearInput();
+            Tell(L"제단 길이 열렸습니다. 연화는 다시 숲길로 약초를 캐러 갑니다.");
+        }
+        else if (dialog == 0)
             dialog = 1;
         else if (dialog == 1)
         {
-            quest = 1;
+            sealQuest = SealQuest::Hunting;
             potions += 3;
             dialog = -1;
             Tell(L"의뢰 수락: 요괴 네 마리를 물리치고 장승의 봉인을 복구하세요.");
         }
-        else
+        else if (dialog == 2 && sealQuest == SealQuest::ReadyToReport)
         {
-            dialog = -1;
-            complete = !villageTest;
-            villageReported = true;
+            dialog = speaker = -1;
+            sealQuest = SealQuest::Reported;
             materials += 5;
             ClearInput();
         }
@@ -436,24 +559,51 @@ void Tutorial::Interact()
         return;
     }
 
-    speaker = NearbyResident();
+    const Interaction interaction = ResolveInteraction();
+    speaker = interaction.resident;
 
     if (villageTest && speaker >= 0 && !residents[speaker].interactionLabel.empty())
         EndResidentInteraction(residents[speaker], false);
 
     if (speaker >= 0)
     {
-        if (speaker == 0)
+        if (residents[speaker].contentId == ElderId)
         {
-            if (villageTest && villageReported)
+            if (villageTest && sealQuest == SealQuest::Reported)
             {
                 dialog = 10;
                 ClearInput();
                 return;
             }
-            dialog = quest >= 2 ? 2 : 0;
+            if (mode == Mode::Story)
+            {
+                if (herbQuest == HerbQuest::Intro)
+                    herbQuest = HerbQuest::Offered;
 
-            if (quest == 1)
+                if (herbQuest == HerbQuest::Offered)
+                    dialog = HerbOfferDialog;
+                else if (herbQuest == HerbQuest::ReadyToReport)
+                    dialog = HerbReportDialog;
+                else if (herbQuest == HerbQuest::Searching)
+                    Tell(L"숲 입구 큰길 오른쪽에서 약초 꾸러미를 찾아보시오.");
+                else if (patrolQuest == PatrolQuest::NotStarted)
+                    Tell(L"순찰대가 동쪽 숲길로 갔소. 열린 입구를 지나 흔적을 살펴보시오.");
+                else if (patrolQuest == PatrolQuest::InspectTracks)
+                    Tell(L"순찰대가 지나간 흔적은 숲길을 따라가면 보일 것이오.");
+                else if (patrolQuest == PatrolQuest::SearchEquipment)
+                    Tell(L"발자국이 향한 고갯길에서 순찰 장비를 찾아보시오.");
+                else if (patrolQuest == PatrolQuest::ReadyToReport)
+                    dialog = PatrolReportDialog;
+                else
+                    Tell(L"고갯길을 넘어 열린 입구를 지나면 오래된 제단이 보일 거요.");
+
+                ClearInput();
+                return;
+            }
+
+            dialog = IsShortcutOpen() ? 2 : 0;
+
+            if (sealQuest == SealQuest::Hunting)
             {
                 dialog = -1;
                 Tell(L"숲길의 요괴 네 마리를 물리친 뒤 장승을 조사하세요.");
@@ -463,26 +613,54 @@ void Tutorial::Interact()
             dialog = 10;
         ClearInput();
     }
-    else if (!shrineActor->IsPendingDestroy() && Length(PlayerLocation() - ShrineLocation()) < 3.5f)
+    else if (interaction.kind == InteractionKind::PickHerbs)
     {
-        if (quest == 1 && Kills() == 4)
+        herbQuest = HerbQuest::ReadyToReport;
+        Tell(L"약초 꾸러미를 찾았습니다. 이장 만석에게 돌아가세요.");
+    }
+    else if (interaction.kind == InteractionKind::InspectTracks)
+    {
+        patrolQuest = PatrolQuest::SearchEquipment;
+        enemies.emplace_back(Point(65, 24), 0, 75.f).questTarget = false;
+        enemies.emplace_back(Point(75, 24), 0, 75.f).questTarget = false;
+        Tell(L"고갯길로 간 발자국이다. 요괴가 있는 큰길이나 옆 샛길로 갈 수 있다.");
+    }
+    else if (interaction.kind == InteractionKind::InspectEquipment)
+    {
+        patrolQuest = PatrolQuest::ReadyToReport;
+        Tell(L"장비에 오래된 제단을 가리키는 표식이 있습니다. 만석에게 보고하세요.");
+    }
+    else if (interaction.kind == InteractionKind::InspectStoryAltar)
+    {
+        shrineQuest = ShrineQuest::FollowStoneTrail;
+        Tell(L"제단 뒤에서 안개에 묻힌 돌길이 드러났습니다. 폐허로 이어지는 흔적입니다.");
+    }
+    else if (interaction.kind == InteractionKind::Shrine)
+    {
+        if (sealQuest == SealQuest::Hunting && Kills() == 4)
         {
-            quest = 2;
+            sealQuest = SealQuest::ReadyToReport;
             shots.clear();
             hp = 100;
             Tell(L"봉인이 복구되었습니다! 열린 지름길로 이장에게 돌아가세요.");
         }
-        else if (quest == 1)
+        else if (sealQuest == SealQuest::Hunting)
             Tell(L"봉인을 복구하려면 요괴 네 마리를 모두 물리쳐야 합니다.");
-        else if (quest >= 2)
+        else if (IsShortcutOpen())
             Tell(L"장승에 온기가 돌아왔습니다. 이장에게 돌아가세요.");
     }
 }
 
+bool Tutorial::CombatAvailable() const
+{
+    return villageTest || sealQuest != SealQuest::AwaitingRequest ||
+           (mode == Mode::Story && herbQuest != HerbQuest::Intro && herbQuest != HerbQuest::Offered);
+}
+
 void Tutorial::Attack()
 {
-    if (paused || dead || complete || resetRequested || dialog >= 0 || attackCD > 0 ||
-        (!villageTest && quest == 0))
+    if (paused || dead || IsTutorialComplete() || resetRequested || dialog >= 0 || attackCD > 0 ||
+        !CombatAvailable())
         return;
 
     facing = Aim();
@@ -540,7 +718,7 @@ void Tutorial::ResolveMeleeHit()
 
 void Tutorial::Spell()
 {
-    if (spellCD > 0 || (!villageTest && quest == 0))
+    if (spellCD > 0 || !CombatAvailable())
         return;
 
     facing = Aim();
@@ -568,7 +746,7 @@ void Tutorial::Update(float dt)
 {
     if (speaker >= 0 && residents[speaker].IsPendingDestroy())
         dialog = speaker = -1;
-    if (paused || dead || complete || resetRequested || dialog >= 0)
+    if (paused || dead || IsTutorialComplete() || resetRequested || dialog >= 0)
         return;
 
     elapsed += dt;
@@ -587,7 +765,7 @@ void Tutorial::Update(float dt)
 
 void Tutorial::UpdatePlayer(float dt)
 {
-    if (paused || dead || complete || dialog >= 0)
+    if (paused || dead || IsTutorialComplete() || dialog >= 0)
         return;
 
     auto decay = [dt](float& value)
@@ -618,10 +796,25 @@ void Tutorial::UpdatePlayer(float dt)
         Move(*playerActor, facing * (3.8f * dt));
     }
 
-    float traveled = Length(PlayerLocation() - previous);
+    const Point current = PlayerLocation();
+    if (IsForestRoadOpen() && patrolQuest == PatrolQuest::NotStarted &&
+        previous.x <= ForestEntranceX && current.x > ForestEntranceX)
+    {
+        patrolQuest = PatrolQuest::InspectTracks;
+        Tell(L"제2장 · 숲길의 흔적");
+    }
+
+    if (IsShrineRoadOpen() && shrineQuest == ShrineQuest::NotStarted &&
+        !IsInsideShrineApproach(previous) && IsInsideShrineApproach(current))
+    {
+        shrineQuest = ShrineQuest::InspectAltar;
+        Tell(L"제3장 · 잠든 제단");
+    }
+
+    float traveled = Length(current - previous);
     moving = traveled > .0001f;
     walkPhase += traveled * 3;
-    camera = camera + (PlayerLocation() - camera) * (1 - std::exp(-9 * dt));
+    camera = camera + (current - camera) * (1 - std::exp(-9 * dt));
 }
 
 void Tutorial::UpdateAnimal(Animal& animal, float dt)
@@ -679,7 +872,7 @@ void Tutorial::UpdateEnemy(Enemy& e, float dt)
             e.walkPhase += distance * .5f;
         }
     };
-    if (!villageTest && quest == 0)
+    if (!CombatAvailable())
         return;
 
     auto decay = [dt](float& value)
@@ -749,7 +942,7 @@ void Tutorial::UpdateEnemy(Enemy& e, float dt)
 
 void Tutorial::UpdateShot(Shot& shot, float dt)
 {
-    if (!villageTest && quest == 0)
+    if (!CombatAvailable())
         return;
 
     shot.life -= dt;
@@ -1158,64 +1351,86 @@ void Tutorial::Draw()
                },
                [this](Point screen)
                {
-                   const Point delta = screen - Project(Point());
-                   return Point(delta.x / 72 + delta.y / 36, delta.y / 36 - delta.x / 72);
+                   return IsoProjection::UnprojectGround(screen - Project(Point()));
                });
     r.Flush();
 }
 
 void Tutorial::DrawTerrain()
 {
-    const int pathState = quest >= 2 ? 1 : 0;
-    if (terrainPathState != pathState)
+    const int pathState = IsShortcutOpen() ? 1 : 0;
+    const bool shortcutChanged = terrainPathState >= 0 && terrainPathState != pathState;
+    terrainPathState = pathState;
+
+    const auto materialAt = [&](Point tile, bool shortcut)
     {
-        r.ClearCachedGeometry();
-        terrainPathState = pathState;
-    }
+        if (Length(tile - npc) < 10 || Length(tile - Point(130, 24)) < 9)
+            return Renderer::Stone;
+        return Path(tile, shortcut) ? Renderer::Dirt : Renderer::Grass;
+    };
 
     const Point offset = Project(Point());
-    const auto projectFixed = [](Point p)
-    {
-        return Point((p.x - p.y) * 36, (p.x + p.y) * 18);
-    };
     const int chunks = (mapSize + 31) / 32;
-    for (int cy = 0; cy < chunks; ++cy)
-        for (int cx = 0; cx < chunks; ++cx)
-        {
-            const int x0 = cx * 32, y0 = cy * 32;
-            const int x1 = std::min(mapSize, x0 + 32), y1 = std::min(mapSize, y0 + 32);
-            const Point center = Project(Point((x0 + x1 - 1) * .5f, (y0 + y1 - 1) * .5f));
-            const float radiusX = (x1 - x0 + y1 - y0) * 18.f, radiusY = radiusX * .5f;
-            if (center.x + radiusX < 0 || center.x - radiusX > r.Width() || center.y + radiusY < 0 ||
-                center.y - radiusY > r.Height())
-                continue;
+    r.BeginCachedGeometryPass(offset);
+    for (bool visiblePass : {true, false})
+    {
+        if (!visiblePass && !r.CanPrepareCachedGeometry())
+            break;
 
-            r.DrawCachedGeometry(1000 + cy * chunks + cx,
-                                 offset,
-                                 [&]()
-                                 {
-                                     for (int x = x0; x < x1; ++x)
-                                         for (int y = y0; y < y1; ++y)
-                                         {
-                                             const Point world{float(x), float(y)};
-                                             const bool trail = Path(world, quest >= 2);
-                                             const bool village = Length(world - npc) < 10 ||
-                                                                  Length(world - Point(130, 24)) < 9;
-                                             const auto material = village ? Renderer::Stone
-                                                                   : trail ? Renderer::Dirt
-                                                                           : Renderer::Grass;
-                                             const float shade = .84f + ((x * 17 + y * 31) % 13) * .009f;
-                                             r.MaterialQuad(projectFixed(world + Point(-.5f, -.5f)),
-                                                            projectFixed(world + Point(.5f, -.5f)),
-                                                            projectFixed(world + Point(.5f, .5f)),
-                                                            projectFixed(world + Point(-.5f, .5f)),
-                                                            material,
-                                                            1,
-                                                            1,
-                                                            Color(shade, shade, shade));
-                                         }
-                                 });
-        }
+        for (int cy = 0; cy < chunks; ++cy)
+            for (int cx = 0; cx < chunks; ++cx)
+            {
+                const int x0 = cx * 32, y0 = cy * 32;
+                const int x1 = std::min(mapSize, x0 + 32), y1 = std::min(mapSize, y0 + 32);
+                if (shortcutChanged && visiblePass)
+                {
+                    bool changed = false;
+                    for (int y = y0; y < y1 && !changed; ++y)
+                        for (int x = x0; x < x1; ++x)
+                        {
+                            const Point tile{float(x), float(y)};
+                            if (SegmentDistance(tile, ShortcutStart, ShrineLocation()) < ShortcutRadius &&
+                                materialAt(tile, false) != materialAt(tile, true))
+                            {
+                                changed = true;
+                                break;
+                            }
+                        }
+                    if (changed)
+                        r.InvalidateCachedGeometry(this, cx, cy);
+                }
+
+                const bool visible = IsoProjection::IsChunkVisible(x0, y0, x1, y1, offset, r.Width(), r.Height());
+                if (visible != visiblePass)
+                    continue;
+
+                if (!visible && (!r.CanPrepareCachedGeometry() ||
+                    !IsoProjection::IsChunkVisible(x0, y0, x1, y1, offset, r.Width(), r.Height(), 192.f)))
+                    continue;
+
+                r.DrawCachedGeometry(this, cx, cy,
+                                     visible,
+                                     [&]()
+                                     {
+                                         for (int x = x0; x < x1; ++x)
+                                             for (int y = y0; y < y1; ++y)
+                                             {
+                                                 const Point world{float(x), float(y)};
+                                                 const auto material = materialAt(world, pathState != 0);
+                                                 const float shade = .84f + ((x * 17 + y * 31) % 13) * .009f;
+                                                 r.MaterialQuad(IsoProjection::ProjectGround(world + Point(-.5f, -.5f)),
+                                                                IsoProjection::ProjectGround(world + Point(.5f, -.5f)),
+                                                                IsoProjection::ProjectGround(world + Point(.5f, .5f)),
+                                                                IsoProjection::ProjectGround(world + Point(-.5f, .5f)),
+                                                                material,
+                                                                1,
+                                                                1,
+                                                                Color(shade, shade, shade));
+                                             }
+                                     });
+            }
+    }
+    r.EndCachedGeometryPass();
 }
 
 void Tutorial::DrawResident(const Resident& resident)
@@ -1227,7 +1442,11 @@ void Tutorial::DrawResident(const Resident& resident)
     }
     Point p = Project(resident.GetActorLocation());
     r.Ellipse(p, 17, 7, Color(.01f, .02f, .025f, .5f));
-    r.Person(p, resident.style, 0, 0);
+    const int frame = resident.walking ? 1 + int(resident.phase) % 6 : 0;
+    const int direction = resident.walking ? SpriteDirection(resident.direction) : 0;
+    const auto motion = resident.walking ? Renderer::Motion::Walk : Renderer::Motion::Idle;
+    r.PersonModel(p, resident.contentId, motion, resident.phase / 6.f,
+                  direction, direction, resident.style, frame);
 }
 
 void Tutorial::DrawEnemy(const Enemy& e)
@@ -1286,7 +1505,7 @@ void Tutorial::DrawShrine()
         r.Ellipse(p + Point(0, -40),
                   k * 15.f,
                   k * 18.f,
-                  quest >= 2 ? Color(.95f, .64f, .24f, .035f) : Color(.15f, .7f, .66f, .025f));
+                  IsShortcutOpen() ? Color(.95f, .64f, .24f, .035f) : Color(.15f, .7f, .66f, .025f));
     r.MaterialQuad(p + Point(-14, -103),
                    p + Point(14, -103),
                    p + Point(14, 0),
@@ -1299,7 +1518,7 @@ void Tutorial::DrawShrine()
     r.Rect(p.x - 7, p.y - 90, 5, 5, Color(.1f, .12f, .1f));
     r.Rect(p.x + 3, p.y - 90, 5, 5, Color(.1f, .12f, .1f));
     r.Line(p + Point(-8, -75), p + Point(9, -78), 3, Color(.1f, .12f, .1f));
-    r.Rect(p.x - 6, p.y - 54, 12, 26, quest >= 2 ? Color(.97f, .8f, .39f) : Color(.46f, .52f, .43f));
+    r.Rect(p.x - 6, p.y - 54, 12, 26, IsShortcutOpen() ? Color(.97f, .8f, .39f) : Color(.46f, .52f, .43f));
     r.Line(p + Point(-3, -49), p + Point(3, -34), 2, Color(.7f, .2f, .16f));
 }
 
@@ -1334,7 +1553,7 @@ void Tutorial::DrawSlash()
 
 void Tutorial::DrawMist()
 {
-    if (quest < 2)
+    if (!IsShortcutOpen())
         for (int i = 0; i < 9; ++i)
         {
             float x = std::fmod(i * 193.f + clock * 9, r.Width() + 300.f) - 150;
@@ -1350,7 +1569,9 @@ void Tutorial::Hud()
     r.Rect(0, 94, w, 2, Color(.61f, .48f, .26f, .7f));
     r.Text(22,
            9,
-           villageTest ? L"산그늘 · 솔내골 월드 테스트 (400×400)" : L"산그늘  ·  꺼진 장승의 봉인",
+           villageTest ? L"산그늘 · 솔내골 월드 테스트 (400×400)"
+           : mode == Mode::Story ? L"산그늘 · 솔내골"
+                                 : L"산그늘  ·  꺼진 장승의 봉인",
            Color(.93f, .8f, .52f),
            true);
     r.Rect(22, 44, 220, 12, Color(.19f, .15f, .15f));
@@ -1364,16 +1585,51 @@ void Tutorial::Hud()
                spellCD > 0 ? L"준비 중" : L"사용 가능",
                dashCD > 0 ? L"준비 중" : L"사용 가능");
     r.Text(330, 48, buffer, Color(.78f, .85f, .78f));
-    swprintf_s(buffer, 180, L"요괴 %d / 4  ·  %02d:%02d", Kills(), int(elapsed) / 60, int(elapsed) % 60);
-    r.Text(w - 205, 12, buffer);
-    const wchar_t* objective = villageTest && villageReported
+    if (mode != Mode::Story)
+    {
+        swprintf_s(buffer, 180, L"요괴 %d / 4  ·  %02d:%02d", Kills(), int(elapsed) / 60, int(elapsed) % 60);
+        r.Text(w - 205, 12, buffer);
+    }
+    const bool storyIntro = mode == Mode::Story && herbQuest == HerbQuest::Intro;
+    const wchar_t* objective = storyIntro ? L"[WASD] 이동 · 이장 만석에게 다가가 [E]로 대화"
+                               : villageTest && sealQuest == SealQuest::Reported
                                    ? L"의뢰 완료 · 주민들의 일과와 외곽을 자유롭게 탐험하세요"
-                               : quest == 0 ? L"01  이장 만석에게 말을 걸어 의뢰 받기 [E]"
-                               : quest == 1 ? (Kills() < 4 ? L"02  숲길을 따라 요괴 네 마리 물리치기"
+                               : sealQuest == SealQuest::AwaitingRequest ? L"01  이장 만석에게 말을 걸어 의뢰 받기 [E]"
+                               : sealQuest == SealQuest::Hunting ? (Kills() < 4 ? L"02  숲길을 따라 요괴 네 마리 물리치기"
                                                            : L"03  장승 가까이에서 봉인 복구하기 [E]")
                                             : L"04  열린 지름길로 돌아가 이장에게 보고하기";
+    if (mode == Mode::Story && !storyIntro)
+    {
+        if (herbQuest == HerbQuest::Offered)
+            objective = L"이장 만석에게 약초 꾸러미 의뢰 받기 [E]";
+        else if (herbQuest == HerbQuest::Searching)
+            objective = L"숲 입구에서 약초 꾸러미 찾기 [E]";
+        else if (herbQuest == HerbQuest::ReadyToReport)
+            objective = L"마을로 돌아가 이장 만석에게 꾸러미 전하기 [E]";
+        else if (patrolQuest == PatrolQuest::NotStarted)
+            objective = L"동쪽 큰길을 따라 열린 숲 입구 지나기";
+        else if (patrolQuest == PatrolQuest::InspectTracks)
+            objective = L"숲길에서 순찰대의 발자국 조사하기 [E]";
+        else if (patrolQuest == PatrolQuest::SearchEquipment)
+            objective = L"고갯길에서 버려진 순찰 장비 조사하기 [E]";
+        else if (patrolQuest == PatrolQuest::ReadyToReport)
+            objective = L"마을의 이장 만석에게 제단 단서 보고하기 [E]";
+        else if (shrineQuest == ShrineQuest::NotStarted)
+            objective = L"고갯길 너머 열린 제단 입구 지나기";
+        else if (shrineQuest == ShrineQuest::InspectAltar)
+            objective = L"안개가 드리운 오래된 제단 조사하기 [E]";
+        else
+            objective = L"제단 뒤편에서 폐허로 이어지는 돌길 찾기";
+    }
+
     r.Rect(18, 110, std::min(w - 230, 570.f), 60, Color(.025f, .045f, .05f, .9f));
-    r.Text(30, 116, L"주요 의뢰  ·  솔내골의 꺼진 장승", Color(.89f, .72f, .43f));
+    const wchar_t* heading = mode == Mode::Story
+                                 ? (storyIntro ? L"솔내골 도입부"
+                                    : shrineQuest != ShrineQuest::NotStarted ? L"제3장 · 잠든 제단"
+                                    : patrolQuest != PatrolQuest::NotStarted ? L"제2장 · 숲길의 흔적"
+                                                                             : L"제1장 · 낯선 마을")
+                                 : L"주요 의뢰  ·  솔내골의 꺼진 장승";
+    r.Text(30, 116, heading, Color(.89f, .72f, .43f));
     r.Text(30, 143, objective);
     float mx = w - 184, my = 118;
     r.Rect(mx - 12, my - 12, 180, 190, Color(.025f, .045f, .05f, .93f));
@@ -1403,7 +1659,7 @@ void Tutorial::Hud()
     for (size_t i = 0; i < roadBranches; ++i)
         r.Line(mini(branches[i].first), mini(branches[i].second), 2, Color(.65f, .70f, .55f));
 
-    if (quest >= 2)
+    if (IsShortcutOpen())
         r.Line(mini({16, 24}), mini(ShrineLocation()), 2, Color(.9f, .75f, .39f));
 
     for (const auto& resident : residents)
@@ -1429,9 +1685,30 @@ void Tutorial::Hud()
                 r.Ellipse(p, 2.3f, 2.3f, Color(1, .88f, .28f));
             }
         }
-    if (!shrineActor->IsPendingDestroy())
+    if (herbQuest == HerbQuest::Searching)
     {
-        const Point p = mini(ShrineLocation());
+        const Point p = mini(herbBundleLocation);
+        r.Rect(p.x - 2, p.y - 5, 4, 10, Color(.54f, 1, .52f));
+        r.Rect(p.x - 5, p.y - 2, 10, 4, Color(.54f, 1, .52f));
+    }
+    if (IsForestRoadOpen() && shrineQuest == ShrineQuest::NotStarted)
+    {
+        const int elder = patrolQuest == PatrolQuest::ReadyToReport ? FindResident(ElderId) : -1;
+        const Point elderLocation = elder >= 0 ? residents[elder].GetActorLocation() : npc;
+        const Point destination = patrolQuest == PatrolQuest::NotStarted ? Point(ForestEntranceX, 24)
+                                  : patrolQuest == PatrolQuest::InspectTracks ? forestTrailMarker
+                                  : patrolQuest == PatrolQuest::SearchEquipment ? patrolEquipmentLocation
+                                  : patrolQuest == PatrolQuest::ReadyToReport ? elderLocation
+                                                                              : shrineEntrance;
+        const Point p = mini(destination);
+        r.Rect(p.x - 1.5f, p.y - 4, 3, 8, Color(1, .82f, .36f));
+        r.Rect(p.x - 4, p.y - 1.5f, 8, 3, Color(1, .82f, .36f));
+    }
+    if ((mode != Mode::Story || shrineQuest != ShrineQuest::NotStarted) && !shrineActor->IsPendingDestroy())
+    {
+        const Point destination = shrineQuest == ShrineQuest::FollowStoneTrail ? stoneTrailLocation
+                                                                                : ShrineLocation();
+        const Point p = mini(destination);
         r.Ellipse(p, 5, 5, Color(.02f, .03f, .03f));
         r.Rect(p.x - 1.5f, p.y - 4, 3, 8, Color(.3f, 1, .87f));
         r.Rect(p.x - 4, p.y - 1.5f, 8, 3, Color(.3f, 1, .87f));
@@ -1457,13 +1734,24 @@ void Tutorial::Hud()
                Color(1, 1, 1));
     r.Text(mx, my + 149, L"● 주민  ◆ 적대", Color(1, .82f, .36f));
     r.Text(mx, my + 167, L"▲ 몹    + 의뢰", Color(.88f, .91f, .87f));
-    int nearby = NearbyResident();
+    const Interaction interaction = ResolveInteraction();
+    const int nearby = interaction.resident;
     std::wstring prompt;
 
-    if (nearby >= 0)
+    if (nearby >= 0 && residents[nearby].contentId == ElderId && patrolQuest == PatrolQuest::ReadyToReport)
+        prompt = L"[E] 이장 만석에게 제단 단서 보고";
+    else if (nearby >= 0)
         prompt = L"[E] " + residents[nearby].name + L" · 대화";
-    else if (!shrineActor->IsPendingDestroy() && Length(PlayerLocation() - ShrineLocation()) < 3.5f)
-        prompt = quest >= 2 ? L"장승에 온기가 돌아왔습니다" : L"[E] 장승의 봉인 복구";
+    else if (interaction.kind == InteractionKind::PickHerbs)
+        prompt = L"[E] 약초 꾸러미 줍기";
+    else if (interaction.kind == InteractionKind::InspectTracks)
+        prompt = L"[E] 순찰대의 발자국 조사";
+    else if (interaction.kind == InteractionKind::InspectEquipment)
+        prompt = L"[E] 버려진 순찰 장비 조사";
+    else if (interaction.kind == InteractionKind::InspectStoryAltar)
+        prompt = L"[E] 오래된 제단 조사";
+    else if (interaction.kind == InteractionKind::Shrine)
+        prompt = IsShortcutOpen() ? L"장승에 온기가 돌아왔습니다" : L"[E] 장승의 봉인 복구";
     else
         for (const auto& animal : animals)
             if (!animal.IsPendingDestroy() && animal.hp > 0 &&
@@ -1515,17 +1803,33 @@ void Tutorial::Hud()
 
         if (dialog >= 10)
         {
+            const bool talkingToHerbalist = residents[speaker].contentId == HerbalistId;
             r.Text(w * .5f - 350,
                    h * .5f - 42,
-                   speaker == 1 && herbalGift
+                   talkingToHerbalist && herbalGift
                        ? L"약은 잘 챙기셨나요? 다치면 회복약 [R]을 사용하세요."
                        : (villageTest ? ResidentSpeech(residents[speaker]) : residents[speaker].line));
             r.Text(w * .5f - 350,
                    h * .5f - 10,
-                   speaker == 1 && !herbalGift ? L"대화를 마치면 회복약 두 개를 받고 체력을 회복합니다."
+                   talkingToHerbalist && !herbalGift ? L"대화를 마치면 회복약 두 개를 받고 체력을 회복합니다."
                    : villageTest ? residents[speaker].personality + L" · " + residents[speaker].workLabel
                                  : L"마을 사람들의 이야기를 들으며 숲길을 탐험해 보세요.",
                    Color(.75f, .82f, .74f));
+        }
+        else if (dialog == HerbOfferDialog)
+        {
+            r.Text(w * .5f - 350, h * .5f - 42, L"숲 입구에 약초 꾸러미를 두고 왔소.");
+            r.Text(w * .5f - 350, h * .5f - 10, L"큰길을 따라가서 찾아다 주시오. 요괴가 보이면 조심하고.");
+        }
+        else if (dialog == HerbReportDialog)
+        {
+            r.Text(w * .5f - 350, h * .5f - 42, L"그래, 이 꾸러미요. 덕분에 오늘 약을 지을 수 있겠소.");
+            r.Text(w * .5f - 350, h * .5f - 10, L"회복약을 받으시오. 순찰대는 동쪽 숲길로 갔소. 입구를 열어 두겠소.");
+        }
+        else if (dialog == PatrolReportDialog)
+        {
+            r.Text(w * .5f - 350, h * .5f - 42, L"순찰대 장비에 오래된 제단을 가리키는 표식이 남아 있었다고?");
+            r.Text(w * .5f - 350, h * .5f - 10, L"제단 길을 열겠소. 연화에게도 숲길을 다시 써도 된다고 전하겠소.");
         }
         else if (dialog == 0)
         {
@@ -1548,20 +1852,23 @@ void Tutorial::Hud()
 
         r.Text(w * .5f - 350,
                h * .5f + 60,
-               dialog == 2    ? L"[E] 의뢰 완료 · 영혼 재료 5개 획득"
+               dialog == HerbOfferDialog  ? L"[E] 의뢰 받기    [Esc] 닫기"
+               : dialog == HerbReportDialog ? L"[E] 꾸러미 전하기    [Esc] 닫기"
+               : dialog == PatrolReportDialog ? L"[E] 보고 마치기    [Esc] 닫기"
+               : dialog == 2                ? L"[E] 의뢰 완료 · 영혼 재료 5개 획득"
                : dialog >= 10 ? L"[E] 대화 마치기    [Esc] 닫기"
                               : L"[E] 계속    [Esc] 닫기",
                Color(.96f, .79f, .5f));
     }
 
-    if (paused || dead || complete || resetRequested)
+    if (paused || dead || IsTutorialComplete() || resetRequested)
     {
         r.Rect(0, 0, w, h, Color(.015f, .025f, .035f, .8f));
         r.Rect(w * .5f - 310, h * .5f - 90, 620, 180, Color(.045f, .07f, .075f, .99f));
         r.Text(w * .5f - 275,
                h * .5f - 64,
                resetRequested ? L"마을 테스트를 초기화할까요?"
-               : complete     ? L"봉인이 복구되었습니다"
+               : IsTutorialComplete() ? L"봉인이 복구되었습니다"
                : dead         ? L"숲에서 쓰러졌습니다"
                               : L"잠시 쉬어 갑니다",
                Color(.96f, .78f, .45f),
@@ -1569,13 +1876,13 @@ void Tutorial::Hud()
         r.Text(w * .5f - 275,
                h * .5f - 17,
                resetRequested ? L"NPC·적·의뢰·소지품을 처음 상태로 되돌립니다."
-               : complete     ? L"의뢰 완료. 솔내골로 향하는 길이 다시 안전해졌습니다."
+               : IsTutorialComplete() ? L"의뢰 완료. 솔내골로 향하는 길이 다시 안전해졌습니다."
                : dead ? L"마을에서 회복합니다. 완료한 의뢰 진행과 처치는 유지됩니다."
                       : L"일시정지 중에는 적과 야생동물도 움직이지 않습니다.");
         r.Text(w * .5f - 275,
                h * .5f + 33,
                resetRequested ? L"[Enter] 초기화  [Esc] 취소"
-               : complete     ? L"[Enter] 처음부터 다시 시작"
+               : IsTutorialComplete() ? L"[Enter] 처음부터 다시 시작"
                : dead         ? L"[Enter] 마을에서 다시 시작"
                               : L"[Esc] 계속하기",
                Color(.87f, .94f, .85f));
@@ -1617,6 +1924,9 @@ void Tutorial::ConfigureActors()
         [this](Actor& house)
         {
             auto* actor = &house;
+            // Include both the model sprite and the fallback shadow and steps.
+            actor->SetRenderBounds({-112, -202}, {121, 46});
+            actor->SetRenderDepthOffset({.5f, .5f});
             actor->AttachTo(environmentRoot);
             actor->SetBlocksMovement(true);
             actor->SetDrawFunction(
@@ -1649,6 +1959,13 @@ void Tutorial::ConfigureActors()
         [this](Prop& prop)
         {
             auto* actor = &prop;
+            if (villageTest)
+                actor->SetRenderBounds(Point(-112, -202) * prop.size, Point(112, 23) * prop.size);
+            else if (prop.kind == 1)
+                actor->SetRenderBounds(Point(-25, -28) * prop.size, Point(25, 12) * prop.size);
+            else
+                actor->SetRenderBounds(Point(-45, -174) * prop.size, Point(45, 12) * prop.size);
+
             actor->AttachTo(environmentRoot);
             actor->SetDrawFunction(
                 [this, actor](Renderer&)
@@ -1745,6 +2062,26 @@ void Tutorial::ConfigureActors()
 
 void Tutorial::CreateRouteActors()
 {
+    if (mode == Mode::Story)
+    {
+        auto bundle = SpawnActor<Actor>(herbBundleLocation, "HerbBundle");
+        bundle->AttachTo(environmentRoot);
+        auto* actor = bundle.get();
+        bundle->SetDrawFunction(
+            [this, actor](Renderer&)
+            {
+                if (herbQuest != HerbQuest::Searching)
+                    return;
+
+                const Point p = Project(actor->GetActorLocation());
+                r.Ellipse(p, 15, 7, Color(.04f, .05f, .03f, .6f));
+                r.Ellipse(p + Point(0, -9), 12, 9, Color(.39f, .24f, .12f));
+                r.Line(p + Point(-5, -13), p + Point(4, -25), 3, Color(.54f, .83f, .31f));
+                r.Line(p + Point(1, -12), p + Point(-4, -23), 3, Color(.39f, .71f, .27f));
+                r.Rect(p.x - 8, p.y - 13, 16, 3, Color(.92f, .74f, .35f));
+            });
+    }
+
     for (size_t i = 1; i < road.size(); ++i)
     {
         Point delta = road[i] - road[i - 1];
@@ -1772,13 +2109,104 @@ void Tutorial::CreateRouteActors()
         }
     }
 
+    if (mode == Mode::Story)
+    {
+        auto entrance = SpawnActor<Actor>(Point(ForestEntranceX, 24), "ForestEntrance");
+        entrance->AttachTo(environmentRoot);
+        auto* entranceActor = entrance.get();
+        entrance->SetDrawFunction(
+            [this, entranceActor](Renderer&)
+            {
+                const Point center = entranceActor->GetActorLocation();
+                const Point nearPost = Project(center + Point(0, -5.2f));
+                const Point farPost = Project(center + Point(0, 5.2f));
+                const Color wood(.48f, .3f, .22f);
+                r.Line(nearPost, nearPost + Point(0, -46), 8, wood);
+                r.Line(farPost, farPost + Point(0, -46), 8, wood);
+                if (!IsForestRoadOpen())
+                {
+                    r.Line(nearPost + Point(0, -18), farPost + Point(0, -18), 6, wood);
+                    r.Line(nearPost + Point(0, -35), farPost + Point(0, -35), 6, wood);
+                }
+            });
+
+        auto shrineGate = SpawnActor<Actor>(shrineEntrance, "ShrineEntrance");
+        shrineGate->AttachTo(environmentRoot);
+        auto* shrineGateActor = shrineGate.get();
+        shrineGate->SetDrawFunction(
+            [this, shrineGateActor](Renderer&)
+            {
+                const Point center = shrineGateActor->GetActorLocation();
+                const Point left = Project(center + Point(-5.2f, 0));
+                const Point right = Project(center + Point(5.2f, 0));
+                const Color wood(.42f, .29f, .22f);
+                r.Line(left, left + Point(0, -55), 10, wood);
+                r.Line(right, right + Point(0, -55), 10, wood);
+                r.Line(left + Point(0, -51), right + Point(0, -51), 7, wood);
+                if (!IsShrineRoadOpen())
+                {
+                    r.Line(left + Point(0, -15), right + Point(0, -15), 6, wood);
+                    r.Line(left + Point(0, -33), right + Point(0, -33), 6, wood);
+                }
+            });
+
+        auto trail = SpawnActor<Actor>(stoneTrailLocation, "ShrineStoneTrail");
+        trail->AttachTo(environmentRoot);
+        auto* trailActor = trail.get();
+        trail->SetGroundFunction(
+            [this, trailActor](Renderer&)
+            {
+                if (shrineQuest != ShrineQuest::FollowStoneTrail)
+                    return;
+
+                const Point location = trailActor->GetActorLocation();
+                for (int i = 0; i < 4; ++i)
+                    GroundDiamond(location + Point(0, i - 2.f), .42f, Color(.52f, .57f, .53f));
+            });
+
+        auto marker = SpawnActor<Actor>(forestTrailMarker, "PatrolTracks");
+        marker->AttachTo(environmentRoot);
+        auto* markerActor = marker.get();
+        marker->SetGroundFunction(
+            [this, markerActor](Renderer&)
+            {
+                if (patrolQuest == PatrolQuest::NotStarted)
+                    return;
+
+                const Point p = Project(markerActor->GetActorLocation());
+                const Color tracks(.78f, .61f, .35f);
+                r.Ellipse(p + Point(-18, -6), 5, 3, tracks);
+                r.Ellipse(p + Point(-5, 4), 5, 3, tracks);
+                r.Ellipse(p + Point(8, 6), 5, 3, tracks);
+                r.Ellipse(p + Point(21, 16), 5, 3, tracks);
+            });
+
+        auto equipment = SpawnActor<Actor>(patrolEquipmentLocation, "PatrolEquipment");
+        equipment->AttachTo(environmentRoot);
+        auto* equipmentActor = equipment.get();
+        equipment->SetDrawFunction(
+            [this, equipmentActor](Renderer&)
+            {
+                if (patrolQuest == PatrolQuest::NotStarted || patrolQuest == PatrolQuest::InspectTracks)
+                    return;
+
+                const Point p = Project(equipmentActor->GetActorLocation());
+                r.Ellipse(p, 24, 9, Color(.04f, .05f, .04f, .6f));
+                r.Line(p + Point(-19, 3), p + Point(20, -17), 4, Color(.46f, .3f, .18f));
+                r.Triangle(p + Point(17, -18), p + Point(25, -19), p + Point(21, -13), Color(.69f, .73f, .69f));
+                r.Ellipse(p + Point(-5, -5), 12, 8, Color(.63f, .42f, .24f));
+                r.Line(p + Point(-11, -7), p + Point(1, -3), 3, Color(.91f, .74f, .42f));
+            });
+        return;
+    }
+
     auto gate = SpawnActor<Actor>(Point(23, 31), "Gate");
     gate->AttachTo(environmentRoot);
     auto* actor = gate.get();
     gate->SetDrawFunction(
         [this, actor](Renderer&)
         {
-            if (quest >= 2 || villageTest)
+            if (IsShortcutOpen() || villageTest)
                 return;
             Point p = Project(actor->GetActorLocation());
             r.Line(p + Point(-60, -26), p + Point(60, 26), 6, Color(.48f, .3f, .22f));

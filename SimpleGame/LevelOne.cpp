@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "LevelOne.h"
+#include "IsoProjection.h"
 #include "Profiler.h"
 
 #include <algorithm>
@@ -102,7 +103,7 @@ void LevelOne::GenerateMap()
 {
     meleePending = false;
     attackCooldown = slashTime = 0;
-    renderer.ClearCachedGeometry();
+    renderer.ClearCachedGeometry(this);
     observedObstacleRevision = 0;
     tiles.assign(MapCells, {});
     float riverPhase = float(random() % 1000) / 100.f;
@@ -269,8 +270,7 @@ void LevelOne::Move(Point& position, Point delta)
 
 Point LevelOne::Project(Point p, float height) const
 {
-    p = p - camera;
-    return {renderer.Width() * .5f + (p.x - p.y) * 36, renderer.Height() * .53f + (p.x + p.y) * 18 - height};
+    return IsoProjection::Project(p, camera, {renderer.Width() * .5f, renderer.Height() * .53f}, height);
 }
 
 bool LevelOne::Visible(Point p, float margin) const
@@ -287,7 +287,7 @@ Point LevelOne::Aim() const
     if (Distance(delta) < 4)
         return facing;
 
-    return Normalize({delta.x / 72 + delta.y / 36, delta.y / 36 - delta.x / 72});
+    return Normalize(IsoProjection::UnprojectGround(delta));
 }
 
 Point LevelOne::Pursuit(Point p) const
@@ -782,63 +782,68 @@ void LevelOne::DrawWorld()
     constexpr int chunkSize = 32;
     constexpr int chunkColumns = (MapSize + chunkSize - 1) / chunkSize;
     const Point offset = Project(Point());
-    const auto projectFixed = [](Point p)
+
+    renderer.BeginCachedGeometryPass(offset);
+    for (bool visiblePass : {true, false})
     {
-        return Point((p.x - p.y) * 36, (p.x + p.y) * 18);
-    };
+        if (!visiblePass && !renderer.CanPrepareCachedGeometry())
+            break;
 
-    for (int cy = 0; cy < chunkColumns; ++cy)
-        for (int cx = 0; cx < chunkColumns; ++cx)
-        {
-            const int x0 = cx * chunkSize, y0 = cy * chunkSize;
-            const int x1 = std::min(MapSize, x0 + chunkSize);
-            const int y1 = std::min(MapSize, y0 + chunkSize);
-            const Point center = Project(Point((x0 + x1 - 1) * .5f, (y0 + y1 - 1) * .5f));
-            const float radiusX = (x1 - x0 + y1 - y0) * 18.f;
-            const float radiusY = radiusX * .5f;
-            if (center.x + radiusX < 0 || center.x - radiusX > renderer.Width() || center.y + radiusY < 0 ||
-                center.y - radiusY > renderer.Height())
-                continue;
+        for (int cy = 0; cy < chunkColumns; ++cy)
+            for (int cx = 0; cx < chunkColumns; ++cx)
+            {
+                const int x0 = cx * chunkSize, y0 = cy * chunkSize;
+                const int x1 = std::min(MapSize, x0 + chunkSize);
+                const int y1 = std::min(MapSize, y0 + chunkSize);
+                const bool visible = IsoProjection::IsChunkVisible(x0, y0, x1, y1, offset, renderer.Width(), renderer.Height());
+                if (visible != visiblePass)
+                    continue;
 
-            renderer.DrawCachedGeometry(cy * chunkColumns + cx,
-                                        offset,
-                                        [&]()
-                                        {
-                                            for (int y = y0; y < y1; ++y)
-                                                for (int x = x0; x < x1; ++x)
-                                                {
-                                                    const Point p{float(x), float(y)};
-                                                    const Tile& tile = tiles[y * MapSize + x];
-                                                    auto material =
-                                                        tile.material == 1 ? Renderer::Dirt : Renderer::Grass;
-                                                    if (Distance(p - camp) < 5)
-                                                        material = Renderer::Stone;
-                                                    renderer.MaterialQuad(projectFixed(p + Point(-.5f, -.5f)),
-                                                                          projectFixed(p + Point(.5f, -.5f)),
-                                                                          projectFixed(p + Point(.5f, .5f)),
-                                                                          projectFixed(p + Point(-.5f, .5f)),
-                                                                          material);
-                                                }
-                                            // Terrain tiles do not overlap; water follows its base tile in
-                                            // each chunk.
-                                            for (int y = y0; y < y1; ++y)
-                                                for (int x = x0; x < x1; ++x)
-                                                {
-                                                    const Point p{float(x), float(y)};
-                                                    const Tile& tile = tiles[y * MapSize + x];
-                                                    if (tile.material != 2 || tile.blocked)
-                                                        continue;
-                                                    renderer.EffectQuad(projectFixed(p + Point(-.5f, -.5f)),
-                                                                        projectFixed(p + Point(.5f, -.5f)),
-                                                                        projectFixed(p + Point(.5f, .5f)),
-                                                                        projectFixed(p + Point(-.5f, .5f)),
-                                                                        Renderer::Effect::Water,
-                                                                        Color(1, 1, 1),
-                                                                        (p + Point(-.5f, -.5f)) * .25f,
-                                                                        (p + Point(.5f, .5f)) * .25f);
-                                                }
-                                        });
-        }
+                if (!visible && (!renderer.CanPrepareCachedGeometry() ||
+                    !IsoProjection::IsChunkVisible(x0, y0, x1, y1, offset, renderer.Width(), renderer.Height(), 192.f)))
+                    continue;
+
+                renderer.DrawCachedGeometry(this, cx, cy,
+                                            visible,
+                                            [&]()
+                                            {
+                                                for (int y = y0; y < y1; ++y)
+                                                    for (int x = x0; x < x1; ++x)
+                                                    {
+                                                        const Point p{float(x), float(y)};
+                                                        const Tile& tile = tiles[y * MapSize + x];
+                                                        auto material =
+                                                            tile.material == 1 ? Renderer::Dirt : Renderer::Grass;
+                                                        if (Distance(p - camp) < 5)
+                                                            material = Renderer::Stone;
+                                                        renderer.MaterialQuad(IsoProjection::ProjectGround(p + Point(-.5f, -.5f)),
+                                                                              IsoProjection::ProjectGround(p + Point(.5f, -.5f)),
+                                                                              IsoProjection::ProjectGround(p + Point(.5f, .5f)),
+                                                                              IsoProjection::ProjectGround(p + Point(-.5f, .5f)),
+                                                                              material);
+                                                    }
+                                                // Terrain tiles do not overlap; water follows its base tile in
+                                                // each chunk.
+                                                for (int y = y0; y < y1; ++y)
+                                                    for (int x = x0; x < x1; ++x)
+                                                    {
+                                                        const Point p{float(x), float(y)};
+                                                        const Tile& tile = tiles[y * MapSize + x];
+                                                        if (tile.material != 2 || tile.blocked)
+                                                            continue;
+                                                        renderer.EffectQuad(IsoProjection::ProjectGround(p + Point(-.5f, -.5f)),
+                                                                            IsoProjection::ProjectGround(p + Point(.5f, -.5f)),
+                                                                            IsoProjection::ProjectGround(p + Point(.5f, .5f)),
+                                                                            IsoProjection::ProjectGround(p + Point(-.5f, .5f)),
+                                                                            Renderer::Effect::Water,
+                                                                            Color(1, 1, 1),
+                                                                            (p + Point(-.5f, -.5f)) * .25f,
+                                                                            (p + Point(.5f, .5f)) * .25f);
+                                                    }
+                                            });
+            }
+    }
+    renderer.EndCachedGeometryPass();
 }
 
 void LevelOne::DrawPlayer()
@@ -1123,8 +1128,7 @@ void LevelOne::Draw()
                },
                [this](Point screen)
                {
-                   const Point delta = screen - Project(Point());
-                   return Point(delta.x / 72 + delta.y / 36, delta.y / 36 - delta.x / 72);
+                   return IsoProjection::UnprojectGround(screen - Project(Point()));
                });
     renderer.Flush();
 }
@@ -1223,6 +1227,11 @@ void LevelOne::ConfigureActors()
         [this](Scenery& object)
         {
             auto* actor = &object;
+            if (object.kind != 10 && object.kind != 3)
+                actor->SetRenderBounds(Point(-112, -202) * object.scale, Point(112, 23) * object.scale);
+            if (object.kind == 2)
+                actor->SetRenderDepthOffset(Point(.5f, .5f) * object.scale);
+
             actor->AttachTo(environmentRoot);
             actor->SetDrawFunction(
                 [this, actor](Renderer&)
@@ -1295,8 +1304,7 @@ void LevelOne::SynchronizeObstacles()
             tiles[i].blocked = obstacleScratch[i];
             navigationDirty = true;
             pathTimer = 0;
-            constexpr int chunkColumns = (MapSize + 31) / 32;
-            renderer.InvalidateCachedGeometry((i / MapSize / 32) * chunkColumns + (i % MapSize / 32));
+            renderer.InvalidateCachedGeometry(this, i % MapSize / 32, i / MapSize / 32);
         }
 }
 

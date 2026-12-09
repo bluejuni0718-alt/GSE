@@ -66,6 +66,10 @@ public:
 
     void SetRenderLayer(ActorLayer value);
     void SetCullMargin(float pixels);
+    // Pixel offsets from the projected actor location to the corners of its drawing.
+    void SetRenderBounds(Point minOffset, Point maxOffset);
+    // World offset from the actor location to the point used for depth sorting.
+    void SetRenderDepthOffset(Point offset);
     void SetAlwaysVisible(bool enabled);
 
     ActorTickGroup GetTickGroup() const
@@ -202,6 +206,9 @@ private:
     friend class Scene;
     ActorLayer layer = ActorLayer::World;
     float cullMargin = 240;
+    Point renderMinOffset{-240, -240};
+    Point renderMaxOffset{240, 240};
+    Point renderDepthOffset;
     bool alwaysVisible = false;
     size_t renderOrder = 0;
     std::string name;

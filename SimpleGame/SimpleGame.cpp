@@ -115,29 +115,33 @@ namespace
 
 int main(int argc, char** argv)
 {
-    bool tutorialMode = true;
-    bool villageMode = true;
+    auto mode = Tutorial::Mode::VillageTest;
+    bool hunting = false;
 
     for (int i = 1; i < argc; ++i)
     {
-        const std::string mode(argv[i]);
-        if (mode == "--tutorial")
+        const std::string argument(argv[i]);
+        if (argument == "--tutorial")
         {
-            tutorialMode = true;
-            villageMode = false;
+            mode = Tutorial::Mode::Tutorial;
+            hunting = false;
         }
-        if (mode == "--village")
+        else if (argument == "--village")
         {
-            tutorialMode = true;
-            villageMode = true;
+            mode = Tutorial::Mode::VillageTest;
+            hunting = false;
         }
-        if (mode == "--hunting")
+        else if (argument == "--story")
         {
-            tutorialMode = false;
-            villageMode = false;
+            mode = Tutorial::Mode::Story;
+            hunting = false;
         }
+        else if (argument == "--hunting")
+            hunting = true;
     }
 
+    const bool villageMode = !hunting && mode == Tutorial::Mode::VillageTest;
+    const bool storyMode = !hunting && mode == Tutorial::Mode::Story;
     if (!glfwInit())
         return 1;
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
@@ -145,9 +149,10 @@ int main(int argc, char** argv)
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_COMPAT_PROFILE);
     window = glfwCreateWindow(1280,
                               800,
-                              villageMode    ? "산그늘 · 솔내골 월드 테스트"
-                              : tutorialMode ? "산그늘 · 솔내골 튜토리얼"
-                                             : "산그늘 · 제1지역 안개 사냥터",
+                              hunting       ? "산그늘 · 제1지역 안개 사냥터"
+                              : villageMode ? "산그늘 · 솔내골 월드 테스트"
+                              : storyMode   ? "산그늘 · 솔내골"
+                                            : "산그늘 · 솔내골 튜토리얼",
                               nullptr,
                               nullptr);
     if (!window)
@@ -195,10 +200,10 @@ int main(int argc, char** argv)
             session, directory, reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
     }
 
-    if (tutorialMode)
-        game = new Tutorial(*renderer, villageMode);
-    else
+    if (hunting)
         game = new LevelOne(*renderer);
+    else
+        game = new Tutorial(*renderer, mode);
     glfwSetKeyCallback(window, Keyboard);
     glfwSetFramebufferSizeCallback(window,
                                    [](GLFWwindow*, int w, int h)
@@ -232,7 +237,7 @@ int main(int argc, char** argv)
                                        game->ClearInput();
                                });
     lastTick = std::chrono::steady_clock::now();
-    Profiler::Get().SetScene(villageMode ? "village_test" : tutorialMode ? "tutorial" : "level_one");
+    Profiler::Get().SetScene(hunting ? "level_one" : villageMode ? "village_test" : storyMode ? "story" : "tutorial");
     nextTick = lastTick + framePeriod;
     while (!glfwWindowShouldClose(window))
     {

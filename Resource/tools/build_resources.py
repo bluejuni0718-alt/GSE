@@ -178,7 +178,9 @@ def skin(o, rig, bone, slot):
     return o
 
 
-def weighted_tube(name, points, radii, bones, rig, mat, slot, n=8):
+def weighted_tube(name, points, radii, bones, rig, mat, slot, n=8, *, ring_weights=None):
+    if ring_weights is not None and len(ring_weights) != len(points):
+        raise ValueError("Each tube ring needs one weight mapping")
     # Continuous rings span joints; joint rings use normalized two-bone weights.
     vs=[]; fs=[]; weights=[]
     for i,p in enumerate(points):
@@ -188,14 +190,16 @@ def weighted_tube(name, points, radii, bones, rig, mat, slot, n=8):
         for j in range(n):
             a=TAU*j/n
             vs.append(p+q@Vector((radii[i]*math.cos(a),radii[i]*math.sin(a),0)))
-            if i==0: weights.append({bones[0]:1})
+            if ring_weights is not None: weights.append(ring_weights[i])
+            elif i==0: weights.append({bones[0]:1})
             elif i==len(points)-1: weights.append({bones[-1]:1})
             else: weights.append({bones[i-1]:.5,bones[min(i,len(bones)-1)]:.5} if bones[i-1]!=bones[min(i,len(bones)-1)] else {bones[i-1]:1})
     for i in range(len(points)-1):
         for j in range(n): fs.append((i*n+j,i*n+(j+1)%n,(i+1)*n+(j+1)%n,(i+1)*n+j))
     fs.extend([tuple(reversed(range(n))),tuple((len(points)-1)*n+j for j in range(n))])
     o=mesh(name,vs,fs,mat)
-    groups={b:o.vertex_groups.new(name=b) for b in set(bones)}
+    group_names = set(bones) if ring_weights is None else dict.fromkeys(b for ring in ring_weights for b in ring)
+    groups = {b: o.vertex_groups.new(name=b) for b in group_names}
     for i,w in enumerate(weights):
         for b,value in w.items(): groups[b].add([i],value,'REPLACE')
     o.parent=rig; mod=o.modifiers.new('Skin','ARMATURE'); mod.object=rig
@@ -391,7 +395,23 @@ def humans():
     core=[]
     core.append(skin(rod('Neck',(0,0,1.42),(0,0,1.56),.05,.05,'skin'),rig,'neck','neck'))
     for side,s in [('L',1),('R',-1)]:
-        core.append(weighted_tube('Pants_'+side,[(s*.105,0,.94),(s*.105,-.035,.505),(s*.105,0,.13)],[.11,.09,.057],['thigh.'+side,'shin.'+side],rig,'linen','legs'))
+        thigh, shin = 'thigh.'+side, 'shin.'+side
+        hip = (s*.105, 0, .94)
+        knee = (s*.105, -.035, .505)
+        ankle = (s*.105, 0, .13)
+        # Extra rings follow the original taper; only their skin weights change.
+        points = [hip, Vector(hip).lerp(Vector(knee), .23), Vector(hip).lerp(Vector(knee), .51), knee, ankle]
+        radii = [.11, .11 - .02*.23, .11 - .02*.51, .09, .057]
+        core.append(weighted_tube(
+            'Pants_'+side, points, radii, [thigh, shin], rig, 'linen', 'legs',
+            ring_weights=[
+                {'pelvis': .8, thigh: .2},
+                {'pelvis': .5, thigh: .5},
+                {thigh: 1},
+                {thigh: .5, shin: .5},
+                {shin: 1},
+            ],
+        ))
         core.append(skin(ico('Shoe_'+side,(s*.105,-.064,.065),(.074,.15,.065),'ink',2),rig,'foot.'+side,'feet'))
         core.append(skin(ico('Hand_'+side,(s*.49,-.005,.885),(.043,.035,.066),'skin',2),rig,'hand.'+side,'hands'))
     add('Body_Common',core)
