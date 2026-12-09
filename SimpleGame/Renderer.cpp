@@ -296,6 +296,8 @@ void Renderer::Begin(Color c, float time)
     Profiler::Get().Record(ProfileMetric::AnimationTextureBytes, double(animationTextureBytes));
     frameDrawCalls = 0;
     preparedChunk = visibleChunkMiss = false;
+    streamOffset = 0;
+    streamNeedsStorage = true;
     textureCount = 0;
     vertices.clear();
     elapsedTime = time;
@@ -365,8 +367,22 @@ void Renderer::Flush()
         BindBatchTextures(batchTextures, textureCount);
         glBindVertexArray(vao);
         glBindBuffer(GL_ARRAY_BUFFER, vbo);
-        glBufferData(GL_ARRAY_BUFFER, bytes, vertices.data(), GL_STREAM_DRAW);
-        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
+        const auto uploadSize = static_cast<GLsizeiptr>(bytes);
+        if (streamNeedsStorage || uploadSize > streamCapacity - streamOffset)
+        {
+            if (uploadSize > streamCapacity - streamOffset)
+                streamCapacity = std::max(streamOffset + uploadSize, std::max<GLsizeiptr>(64 * 1024, streamCapacity * 2));
+
+            // Orphan on the first flush of a frame or when wrapping, so queued draws retain their data.
+            glBufferData(GL_ARRAY_BUFFER, streamCapacity, nullptr, GL_STREAM_DRAW);
+            Profiler::Get().Record(ProfileMetric::StreamStorageResets);
+            streamNeedsStorage = false;
+            streamOffset = 0;
+        }
+        glBufferSubData(GL_ARRAY_BUFFER, streamOffset, uploadSize, vertices.data());
+        glDrawArrays(GL_TRIANGLES, static_cast<GLint>(streamOffset / sizeof(Vertex)),
+                     static_cast<GLsizei>(vertices.size()));
+        streamOffset += uploadSize;
         ++frameDrawCalls;
         Profiler::Get().Record(ProfileMetric::Vertices, double(vertices.size()));
         glBindVertexArray(0);

@@ -56,6 +56,7 @@ session_id는 시작 시각(Unix 밀리초)과 프로세스 ID로 구성한다. 
 | terrain_cache_hits / terrain_cache_misses / terrain_chunks_drawn | 화면에 그리는 구역의 캐시 재사용/생성/출력 건수. |
 | terrain_chunks_prewarmed / cpu_terrain_prewarm_ms | 화면 밖에서 미리 생성한 구역 수 / 생성과 업로드 시간(ms). |
 | terrain_texture_binds | 지형 패스의 실제 텍스처 바인딩 호출 수. |
+| stream_buffer_storage_resets | 동적 정점 버퍼의 스토리지 할당·교체 호출 수. |
 | text_cache_hits / text_cache_misses / text_cache_evictions | 문자열 캐시 재사용/미스/교체 건수. |
 | gpu_query_skipped | 쿼리 4개가 모두 진행 중이라 새 GPU 측정을 생략한 횟수. |
 

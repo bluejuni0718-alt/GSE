@@ -183,6 +183,8 @@ private:
     std::vector<StaticBatch>* recordingGeometry = nullptr;
     std::array<GLuint, 4> cachedPassTextures{};
     bool preparedChunk = false, visibleChunkMiss = false;
+    GLsizeiptr streamCapacity = 0, streamOffset = 0;
+    bool streamNeedsStorage = true;
     std::array<GLuint, 4> batchTextures{};
     int textureCount = 0, activeSlot = 0;
     std::uint64_t textUseSerial = 0;

@@ -74,6 +74,7 @@ enum class ProfileMetric
     TerrainPrewarmMs,
     TerrainPrewarmed,
     TerrainTextureBinds,
+    StreamStorageResets,
     Count
 };
 
@@ -204,7 +205,8 @@ public:
                                       "render_candidate_actors",
                                       "cpu_terrain_prewarm_ms",
                                       "terrain_chunks_prewarmed",
-                                      "terrain_texture_binds"};
+                                      "terrain_texture_binds",
+                                      "stream_buffer_storage_resets"};
         static_assert(sizeof(names) / sizeof(names[0]) == size_t(ProfileMetric::Count),
                       "Every metric needs a stable log name");
 
