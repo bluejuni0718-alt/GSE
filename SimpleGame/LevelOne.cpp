@@ -783,6 +783,7 @@ void LevelOne::DrawWorld()
     constexpr int chunkColumns = (MapSize + chunkSize - 1) / chunkSize;
     const Point offset = Project(Point());
 
+    renderer.BeginCachedGeometryPass(offset);
     for (bool visiblePass : {true, false})
     {
         if (!visiblePass && !renderer.CanPrepareCachedGeometry())
@@ -802,7 +803,7 @@ void LevelOne::DrawWorld()
                     !IsoProjection::IsChunkVisible(x0, y0, x1, y1, offset, renderer.Width(), renderer.Height(), 192.f)))
                     continue;
 
-                renderer.DrawCachedGeometry(this, cx, cy, offset,
+                renderer.DrawCachedGeometry(this, cx, cy,
                                             visible,
                                             [&]()
                                             {
@@ -842,6 +843,7 @@ void LevelOne::DrawWorld()
                                             });
             }
     }
+    renderer.EndCachedGeometryPass();
 }
 
 void LevelOne::DrawPlayer()

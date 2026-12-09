@@ -1362,6 +1362,7 @@ void Tutorial::DrawTerrain()
 
     const Point offset = Project(Point());
     const int chunks = (mapSize + 31) / 32;
+    r.BeginCachedGeometryPass(offset);
     for (bool visiblePass : {true, false})
     {
         if (!visiblePass && !r.CanPrepareCachedGeometry())
@@ -1398,7 +1399,7 @@ void Tutorial::DrawTerrain()
                     !IsoProjection::IsChunkVisible(x0, y0, x1, y1, offset, r.Width(), r.Height(), 192.f)))
                     continue;
 
-                r.DrawCachedGeometry(this, cx, cy, offset,
+                r.DrawCachedGeometry(this, cx, cy,
                                      visible,
                                      [&]()
                                      {
@@ -1420,6 +1421,7 @@ void Tutorial::DrawTerrain()
                                      });
             }
     }
+    r.EndCachedGeometryPass();
 }
 
 void Tutorial::DrawResident(const Resident& resident)

@@ -28,7 +28,17 @@ namespace
         folder.resize(folder.find_last_of(L"/\\") + 1);
         const wchar_t* names[] = {L"Pine_A.rgba", L"Rock_1.rgba"};
         std::vector<unsigned char> pixels(cell * cell * 4);
-        BindBatchTextures(batch.textures, batch.textureCount);
+        for (int slot = 0; slot < 2; ++slot)
+        {
+            const std::wstring file = folder + L"Assets/Scenery/" + names[slot];
+            std::ifstream input(file.c_str(), std::ios::binary);
+            if (!input.read(reinterpret_cast<char*>(pixels.data()), pixels.size()) ||
+                input.peek() != std::char_traits<char>::eof())
+                continue;
+            for (int row = 0; row < cell; ++row)
+                std::memcpy(atlas.data() + row * pitch + slot * cell * 4,
+                            pixels.data() + row * cell * 4, cell * 4);
+        }
     }
 
     std::string ReadShader(const wchar_t* name)
@@ -383,15 +393,24 @@ void Renderer::UseTexture(GLuint texture)
     batchTextures[textureCount++] = texture;
 }
 
+void Renderer::BeginCachedGeometryPass(Point offset)
+{
+    Flush();
+    cachedPassTextures.fill(0);
+    glUseProgram(program);
+    glUniform2f(viewport, float(width), float(height));
+    glUniform2f(offsetUniform, offset.x, offset.y);
+    glUniform1f(timeUniform, elapsedTime);
+}
+
 bool Renderer::CanPrepareCachedGeometry() const
 {
     return !preparedChunk && !visibleChunkMiss;
 }
 
-void Renderer::DrawCachedGeometry(const void* map, int x, int y, Point offset, bool visible,
+void Renderer::DrawCachedGeometry(const void* map, int x, int y, bool visible,
                                   const std::function<void()>& builder)
 {
-    Flush();
     auto& chunks = geometryCache[map];
     const auto key = std::make_pair(x, y);
     auto found = chunks.find(key);
@@ -424,18 +443,28 @@ void Renderer::DrawCachedGeometry(const void* map, int x, int y, Point offset, b
         return;
 
     Profiler::Get().Record(ProfileMetric::TerrainChunks);
-    glUseProgram(program);
-    glUniform2f(viewport, float(width), float(height));
-    glUniform2f(offsetUniform, offset.x, offset.y);
-    glUniform1f(timeUniform, elapsedTime);
     for (const auto& batch : found->second)
     {
-        BindBatchTextures(batch.textures, batch.textureCount);
+        for (int slot = 0; slot < batch.textureCount; ++slot)
+        {
+            if (cachedPassTextures[slot] == batch.textures[slot])
+                continue;
+
+            glActiveTexture(GL_TEXTURE0 + slot);
+            glBindTexture(GL_TEXTURE_2D, batch.textures[slot]);
+            cachedPassTextures[slot] = batch.textures[slot];
+            Profiler::Get().Record(ProfileMetric::TerrainTextureBinds);
+        }
         glBindVertexArray(batch.vao);
         glDrawArrays(GL_TRIANGLES, 0, batch.count);
         ++frameDrawCalls;
         Profiler::Get().Record(ProfileMetric::Vertices, batch.count);
     }
+}
+
+void Renderer::EndCachedGeometryPass()
+{
+    glActiveTexture(GL_TEXTURE0);
     glUniform2f(offsetUniform, 0, 0);
     glBindVertexArray(0);
     glUseProgram(0);
